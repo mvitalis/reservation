@@ -176,7 +176,7 @@ export const ClientLogin: React.FC = () => {
     const { maxServices, allowCustomSlug, allowSmsReminders, allowMultipleLocations } = activePkg.limits;
     const originUrl = getOriginUrl();
 
-    const response = await fetch('/api/sendVerification', {
+    const response = await fetch('/api/mailer', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

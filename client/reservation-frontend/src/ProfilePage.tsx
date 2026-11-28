@@ -304,7 +304,7 @@ export const ProfilePage: React.FC = () => {
 
       if (recipientEmail) {
         try {
-          await fetch('/api/send-subscription-receipt', {
+          await fetch('/api/mailer', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

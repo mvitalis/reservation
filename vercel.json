@@ -2,6 +2,14 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/api/send-subscription-receipt",
+      "destination": "/api/mailer"
+    },
+    {
+      "source": "/api/sendVerification",
+      "destination": "/api/mailer"
+    },
+    {
       "source": "/book/:path*",
       "destination": "/index.html"
     },
