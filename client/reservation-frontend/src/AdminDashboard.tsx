@@ -4,7 +4,7 @@ import { supabase } from './supabaseClient';
 import { ServiceManager } from './ServiceManager';
 import { LocationManager } from './LocationManager';
 import { StaffManager } from './StaffManager';
-import { CreditCard, AlertCircle } from 'lucide-react'; // Añadidos para el banner
+import { CreditCard, AlertCircle } from 'lucide-react';
 
 interface Booking {
   id: string;
@@ -33,7 +33,9 @@ export const AdminDashboard: React.FC = () => {
   const [businessName, setBusinessName] = useState<string>('Loading...');
   const [packageTier, setPackageTier] = useState<string>('starter');
   const [subscriptionExpiresAt, setSubscriptionExpiresAt] = useState<string | null>(null);
-  
+  const [wasDowngradedOnExpiry, setWasDowngradedOnExpiry] = useState<boolean>(false);
+  const [isTrialing, setIsTrialing] = useState<boolean>(false);
+
   const [activeTab, setActiveTab] = useState<'bookings' | 'services' | 'locations' | 'staff'>('bookings');
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -41,14 +43,16 @@ export const AdminDashboard: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copied, setCopied] = useState<boolean>(false);
-  
+
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
-  
+
   const navigate = useNavigate();
   const shareableUrl = businessSlug ? `${window.location.origin}/book/${businessSlug}` : '';
 
-  // 1. Cargar el negocio, tema y datos de suscripción
+  // 1. Cargar el negocio, tema y datos de suscripción / trial, y mover a starter si venció
   useEffect(() => {
+    let isMounted = true;
+
     const checkAuthAndFetchBusiness = async () => {
       const { data: { user }, error: authError } = await supabase.auth.getUser();
 
@@ -59,7 +63,7 @@ export const AdminDashboard: React.FC = () => {
 
       const { data, error } = await supabase
         .from('businesses')
-        .select('id, name, slug, admin_theme, package_tier, subscription_expires_at')
+        .select('id, name, slug, admin_theme, package_tier, subscription_expires_at, paypal_order_id')
         .eq('owner_id', user.id)
         .maybeSingle();
 
@@ -67,13 +71,9 @@ export const AdminDashboard: React.FC = () => {
         console.error('Error fetching business record:', error.message);
       }
 
-      if (data) {
-        setBusinessId(data.id);
-        setBusinessName(data.name);
-        setBusinessSlug(data.slug);
-        setPackageTier(data.package_tier || 'starter');
-        setSubscriptionExpiresAt(data.subscription_expires_at);
+      if (!isMounted) return;
 
+      if (data) {
         const root = document.documentElement;
         if (data.admin_theme === 'dark') {
           root.classList.add('dark');
@@ -82,12 +82,64 @@ export const AdminDashboard: React.FC = () => {
           root.classList.remove('dark');
           localStorage.setItem('admin_theme', 'light');
         }
+
+        let currentTier: string = data.package_tier || 'starter';
+        let effectiveExpiry: string | null = data.subscription_expires_at || null;
+        let downgraded = false;
+
+        // Si es plan Pro o Business y tiene fecha de vencimiento ya pasada -> mover a starter
+        if (currentTier !== 'starter' && effectiveExpiry) {
+          const expiryTime = new Date(effectiveExpiry).getTime();
+          if (!Number.isNaN(expiryTime) && expiryTime <= Date.now()) {
+            const { error: downgradeError } = await supabase
+              .from('businesses')
+              .update({
+                package_tier: 'starter',
+                plan: 'starter',
+                subscription_tier: 'starter',
+                subscription_expires_at: null,
+                renewal_reminder_sent: false,
+              })
+              .eq('id', data.id);
+
+            if (downgradeError) {
+              console.error('Error downgrading expired subscription to starter:', downgradeError.message);
+            } else {
+              currentTier = 'starter';
+              effectiveExpiry = null;
+              downgraded = true;
+            }
+          }
+        }
+
+        // Consideramos trial si está en pro/business, no tiene orden de pago registrada aún y vence en <= 30 días
+        const remainingDays = effectiveExpiry
+          ? Math.ceil((new Date(effectiveExpiry).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+          : null;
+        const trialActive =
+          currentTier !== 'starter' &&
+          !data.paypal_order_id &&
+          remainingDays !== null &&
+          remainingDays > 0 &&
+          remainingDays <= 30;
+
+        setBusinessId(data.id);
+        setBusinessName(data.name);
+        setBusinessSlug(data.slug);
+        setPackageTier(currentTier);
+        setSubscriptionExpiresAt(effectiveExpiry);
+        setWasDowngradedOnExpiry(downgraded);
+        setIsTrialing(trialActive);
       } else {
         setBusinessName('ByteFix');
       }
     };
 
     checkAuthAndFetchBusiness();
+
+    return () => {
+      isMounted = false;
+    };
   }, [navigate]);
 
   // 2. Fetch Bookings for Business
@@ -194,8 +246,7 @@ export const AdminDashboard: React.FC = () => {
   const getDaysRemaining = () => {
     if (!subscriptionExpiresAt) return null;
     const diffTime = new Date(subscriptionExpiresAt).getTime() - new Date().getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    return diffDays;
+    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   };
 
   const daysRemaining = getDaysRemaining();
@@ -203,12 +254,33 @@ export const AdminDashboard: React.FC = () => {
   return (
     <div className="min-h-screen bg-gray-100 dark:bg-slate-950 text-gray-900 dark:text-slate-100 p-6 transition-colors">
       <div className="max-w-6xl mx-auto space-y-6">
-        
-        {/* Banner de Suscripción para Planes Pro / Business */}
+
+        {/* Aviso si el trial o suscripción venció y volvió a Starter */}
+        {packageTier === 'starter' && wasDowngradedOnExpiry && (
+          <div className="p-4 rounded-xl border bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row items-center justify-between gap-4 transition-colors">
+            <div className="flex items-center gap-3">
+              <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <div>
+                <h4 className="text-sm font-bold">Tu prueba gratuita o suscripción venció</h4>
+                <p className="text-xs opacity-90">
+                  Tu cuenta pasó al plan <strong>STARTER</strong> gratuito. Activa el plan anual (1 año) para recuperar todas las funciones Pro o Business.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => navigate('/admin/profile')}
+              className="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white text-xs font-semibold rounded-lg transition-colors shadow-sm shrink-0 cursor-pointer"
+            >
+              Ver Planes Anuales
+            </button>
+          </div>
+        )}
+
+        {/* Banner de Suscripción / Trial para Planes Pro / Business */}
         {packageTier !== 'starter' && daysRemaining !== null && (
           <div className={`p-4 rounded-xl border flex flex-col sm:flex-row items-center justify-between gap-4 transition-colors ${
-            daysRemaining <= 7 
-              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200' 
+            daysRemaining <= 7
+              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
               : 'bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-800 text-purple-900 dark:text-purple-200'
           }`}>
             <div className="flex items-center gap-3">
@@ -219,20 +291,22 @@ export const AdminDashboard: React.FC = () => {
               )}
               <div>
                 <h4 className="text-sm font-bold">
-                  Plan {packageTier.toUpperCase()} activo
+                  Plan {packageTier.toUpperCase()} {isTrialing ? '(Prueba gratuita de 30 días)' : '(Suscripción anual • 1 año)'}
                 </h4>
                 <p className="text-xs opacity-90">
-                  {daysRemaining > 0 
-                    ? `Tu suscripción de 30 días vence en ${daysRemaining} día(s) (${new Date(subscriptionExpiresAt!).toLocaleDateString()}).` 
-                    : 'Tu suscripción ha expirado o vence hoy.'}
+                  {daysRemaining > 0
+                    ? isTrialing
+                      ? `Te quedan ${daysRemaining} día(s) de prueba gratis (vence el ${new Date(subscriptionExpiresAt!).toLocaleDateString()}). Si no pagas al vencer, pasarás al plan Starter.`
+                      : `Tu suscripción anual vence en ${daysRemaining} día(s) (${new Date(subscriptionExpiresAt!).toLocaleDateString()}).`
+                    : 'Tu período ha expirado.'}
                 </p>
               </div>
             </div>
             <button
-              onClick={() => navigate('/profile')} // O la ruta a tu página de perfil/suscripción
+              onClick={() => navigate('/admin/profile')}
               className="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white text-xs font-semibold rounded-lg transition-colors shadow-sm shrink-0 cursor-pointer"
             >
-              Renovar / Gestionar Plan
+              {isTrialing ? 'Activar Plan Anual' : 'Renovar / Gestionar Plan'}
             </button>
           </div>
         )}
@@ -242,7 +316,7 @@ export const AdminDashboard: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/70 px-2 py-0.5 rounded">
-                Business
+                {packageTier.toUpperCase()}
               </span>
               <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">{businessName}</h1>
             </div>

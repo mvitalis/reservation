@@ -286,7 +286,7 @@ export const ProfilePage: React.FC = () => {
       const activatedTier = (result.packageTier || planToActivate) as PackageTier;
       const nextExpiresAt =
         result.subscriptionExpiresAt ||
-        new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
 
       setProfile((prev) => ({
         ...prev,
@@ -294,9 +294,38 @@ export const ProfilePage: React.FC = () => {
         subscriptionExpiresAt: nextExpiresAt,
       }));
 
+      const recipientEmail = profile.notificationEmail || profile.usernameEmail;
+      const paidPlanConfig = PLANS[activatedTier] || PLANS[targetPlan] || PLANS.pro;
+      const parsedPlanAmount = parseFloat(paidPlanConfig.price.replace(/[^0-9.]/g, ''));
+      const fallbackAmount =
+        Number.isFinite(parsedPlanAmount) && parsedPlanAmount > 0
+          ? parsedPlanAmount.toFixed(2)
+          : '19.00';
+
+      if (recipientEmail) {
+        try {
+          await fetch('/api/send-subscription-receipt', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              toEmail: recipientEmail,
+              businessName: profile.businessName,
+              planName: paidPlanConfig.name,
+              amount: total || fallbackAmount,
+              currency: 'USD',
+              transactionId: result.transactionId || transactionId,
+              expiresAt: nextExpiresAt,
+              provider: 'WiPay',
+            }),
+          });
+        } catch (emailErr) {
+          console.error('Failed to send subscription receipt email:', emailErr);
+        }
+      }
+
       setMessage({
         type: 'success',
-        text: 'WiPay payment confirmed! Your plan has been activated/extended for 30 days.',
+        text: 'WiPay payment confirmed! Your plan has been activated/extended for 1 year (365 days), and a receipt has been sent to your email.',
       });
     } catch (err: any) {
       console.error('WiPay return verification error:', err);
@@ -307,7 +336,13 @@ export const ProfilePage: React.FC = () => {
     } finally {
       setUpdatingPlan(false);
     }
-  }, [profile.businessId, targetPlan]);
+  }, [
+    profile.businessId,
+    profile.businessName,
+    profile.notificationEmail,
+    profile.usernameEmail,
+    targetPlan,
+  ]);
 
   useEffect(() => {
     if (!loading) {
@@ -448,12 +483,15 @@ export const ProfilePage: React.FC = () => {
           finalId = existingByOwner.id;
           finalSlug = slugForExisting;
         } else {
+          const currentTier = profile.selectedPackage || 'starter';
           const { data: insertedBiz, error: insertErr } = await supabase
             .from('businesses')
             .insert([
               {
                 owner_id: user.id,
-                package_tier: profile.selectedPackage || 'starter',
+                package_tier: currentTier,
+                plan: currentTier,
+                subscription_tier: currentTier,
                 ...payload,
               },
             ])
@@ -509,6 +547,8 @@ export const ProfilePage: React.FC = () => {
         .from('businesses')
         .update({
           package_tier: 'starter',
+          plan: 'starter',
+          subscription_tier: 'starter',
           subscription_expires_at: null,
           renewal_reminder_sent: false,
         })
@@ -634,11 +674,13 @@ export const ProfilePage: React.FC = () => {
         </div>
 
         {/* SECTION 2: Subscription & Plan Management with WiPay */}
-        <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-6">
+        <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-5">
           <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-700">
             <div className="flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-              <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">Subscription Plan (30 Days)</h2>
+              <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
+                Subscription Plan (30-Day Free Trial • 1 Year)
+              </h2>
             </div>
             <span className="text-xs font-bold uppercase tracking-wider bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 px-3 py-1 rounded-full border border-purple-200 dark:border-purple-800">
               Active: {profile.selectedPackage.toUpperCase()}
@@ -647,7 +689,7 @@ export const ProfilePage: React.FC = () => {
 
           {profile.subscriptionExpiresAt && (
             <div className="bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 p-3 rounded-lg text-xs text-purple-900 dark:text-purple-200 flex items-center justify-between">
-              <span>Current plan expires on: <strong>{new Date(profile.subscriptionExpiresAt).toLocaleDateString('en-US')}</strong></span>
+              <span>Current period expires on: <strong>{new Date(profile.subscriptionExpiresAt).toLocaleDateString('en-US')}</strong></span>
             </div>
           )}
 
@@ -686,7 +728,7 @@ export const ProfilePage: React.FC = () => {
             <div className="bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700 space-y-3">
               <div className="flex justify-between items-center">
                 <span className="text-xs font-semibold text-gray-700 dark:text-slate-300 uppercase">
-                  Pay / Renew {selectedPkgConfig.name} Plan (${numericPrice} USD for 30 days)
+                  Pay / Renew {selectedPkgConfig.name} Plan (${numericPrice} USD for 1 year • 365 days)
                 </span>
               </div>
 
