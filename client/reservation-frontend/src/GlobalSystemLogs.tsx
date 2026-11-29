@@ -36,59 +36,10 @@ export const GlobalSystemLogs: React.FC = () => {
 
       if (error) throw error;
 
-      if (data && data.length > 0) {
-        setLogs(data);
-      } else {
-        setLogs([
-          {
-            id: 'log-101',
-            created_at: new Date().toISOString(),
-            event_type: 'AUTH_SUCCESS',
-            severity: 'info',
-            description: 'Super Admin dominic.vitalis@gmail.com authenticated successfully',
-            user_id: 'usr_super_admin_01',
-            ip_address: '190.10.24.11',
-          },
-          {
-            id: 'log-102',
-            created_at: new Date(Date.now() - 15 * 60000).toISOString(),
-            event_type: 'BUSINESS_CREATE',
-            severity: 'info',
-            description: 'New tenant business "Kimba Imperial Barbershop" initialized with slug "kimba-imperial"',
-            user_id: 'usr_tenant_882',
-            ip_address: '190.10.28.45',
-          },
-          {
-            id: 'log-103',
-            created_at: new Date(Date.now() - 45 * 60000).toISOString(),
-            event_type: 'SECURITY_ALERT',
-            severity: 'warning',
-            description: 'Multiple failed login attempts detected for account admin@test.com',
-            user_id: 'anonymous',
-            ip_address: '185.220.101.4',
-          },
-          {
-            id: 'log-104',
-            created_at: new Date(Date.now() - 120 * 60000).toISOString(),
-            event_type: 'DB_BACKUP',
-            severity: 'info',
-            description: 'Database size health check completed (455.2 MB remaining on free tier)',
-            user_id: 'system_cron',
-            ip_address: 'localhost',
-          },
-          {
-            id: 'log-105',
-            created_at: new Date(Date.now() - 300 * 60000).toISOString(),
-            event_type: 'SETTINGS_UPDATE',
-            severity: 'info',
-            description: 'Platform max businesses limit updated to 3 per account',
-            user_id: 'usr_super_admin_01',
-            ip_address: '190.10.24.11',
-          },
-        ]);
-      }
+      setLogs(data || []);
     } catch (err) {
       console.error('Error fetching logs:', err);
+      setLogs([]);
     } finally {
       setLoading(false);
     }
