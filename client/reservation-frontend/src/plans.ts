@@ -27,7 +27,7 @@ export const PLANS: Record<PlanId, PlanConfig> = {
     trialDays: 0,
     durationDays: 0,
     description: 'Essential booking features',
-    features: ['Up to 3 Services', 'Standard URL'],
+    features: ['Up to 3 Services', 'Booking URL', '75 Bookings / mth'],
     limits: {
       maxServices: 3,
       allowCustomSlug: false,
