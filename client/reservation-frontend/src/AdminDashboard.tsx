@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from './supabaseClient';
@@ -52,19 +53,30 @@ export const AdminDashboard: React.FC = () => {
   // 1. Cargar el negocio, tema y datos de suscripción / trial, y mover a starter si venció
   useEffect(() => {
     let isMounted = true;
+    let loadedUserId: string | null = null;
 
-    const checkAuthAndFetchBusiness = async () => {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-
-      if (authError || !user) {
-        navigate('/login');
-        return;
+    const redirectToLogin = (reason: string) => {
+      try {
+        sessionStorage.setItem(
+          'auth_redirect_reason',
+          JSON.stringify({ timestamp: new Date().toISOString(), reason })
+        );
+      } catch {
+        // Ignorar errores de almacenamiento
       }
+      if (isMounted) {
+        navigate('/login', { replace: true });
+      }
+    };
+
+    const loadBusinessForUser = async (userId: string) => {
+      if (!isMounted || loadedUserId === userId) return;
+      loadedUserId = userId;
 
       const { data, error } = await supabase
         .from('businesses')
         .select('id, name, slug, admin_theme, package_tier, subscription_expires_at, paypal_order_id')
-        .eq('owner_id', user.id)
+        .eq('owner_id', userId)
         .maybeSingle();
 
       if (error) {
@@ -135,10 +147,41 @@ export const AdminDashboard: React.FC = () => {
       }
     };
 
+    const checkAuthAndFetchBusiness = async () => {
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+
+      if (sessionError) {
+        console.error('Error getting session:', sessionError.message);
+      }
+
+      if (session?.user) {
+        await loadBusinessForUser(session.user.id);
+        return;
+      }
+
+      // Respaldo por si la sesión aún está terminando de resolverse
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user) {
+        redirectToLogin(authError?.message || 'No authenticated user in AdminDashboard');
+        return;
+      }
+
+      await loadBusinessForUser(user.id);
+    };
+
     checkAuthAndFetchBusiness();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        redirectToLogin('SIGNED_OUT event');
+      } else if (session?.user) {
+        loadBusinessForUser(session.user.id);
+      }
+    });
 
     return () => {
       isMounted = false;
+      subscription.unsubscribe();
     };
   }, [navigate]);
 
