@@ -1,24 +1,40 @@
 // useBookingUsage.ts
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { supabase } from './supabaseClient';
-import { getTierLimit } from './subscriptionLimits';
+import { PLANS, type PlanId } from './plans';
 
 export interface UsageData {
-  tier: string;
+  tier: PlanId;
   monthlyLimit: number;
   currentCount: number;
   isLimitReached: boolean;
   loading: boolean;
   error: string | null;
+  refetch: () => Promise<void>;
+}
+
+const PLAN_MONTHLY_LIMITS: Record<PlanId, number> = {
+  starter: 30,
+  pro: 300,
+  business: Infinity,
+};
+
+function normalizePlan(rawTier?: string | null): PlanId {
+  const val = (rawTier || '').toLowerCase();
+  if (val === 'pro' || val === 'business' || val === 'starter') {
+    return val;
+  }
+  return 'starter';
 }
 
 const DEFAULT_USAGE: UsageData = {
-  tier: 'free',
-  monthlyLimit: 30,
+  tier: 'starter',
+  monthlyLimit: PLAN_MONTHLY_LIMITS.starter,
   currentCount: 0,
   isLimitReached: false,
   loading: false,
   error: null,
+  refetch: async () => {},
 };
 
 export const useBookingUsage = (businessId: string): UsageData => {
@@ -27,13 +43,11 @@ export const useBookingUsage = (businessId: string): UsageData => {
     loading: Boolean(businessId),
   });
 
-  useEffect(() => {
+  const fetchUsage = useCallback(async () => {
     if (!businessId) {
-      setUsage(DEFAULT_USAGE);
+      setUsage({ ...DEFAULT_USAGE, loading: false });
       return;
     }
-
-    let isCancelled = false;
 
     setUsage((prev) => ({
       ...prev,
@@ -41,63 +55,76 @@ export const useBookingUsage = (businessId: string): UsageData => {
       error: null,
     }));
 
-    const fetchUsage = async () => {
-      try {
-        // 1. Fetch business subscription tier
-        const { data: business, error: bError } = await supabase
-          .from('businesses')
-          .select('subscription_tier')
-          .eq('id', businessId)
-          .maybeSingle();
+    try {
+      // 1. Leer el plan actual del negocio (priorizando package_tier / subscription_tier)
+      const { data: business, error: bError } = await supabase
+        .from('businesses')
+        .select('package_tier, subscription_tier')
+        .eq('id', businessId)
+        .maybeSingle();
 
-        if (bError) throw bError;
+      if (bError) throw bError;
 
-        const tier = business?.subscription_tier || 'free';
-        const limit = getTierLimit(tier);
+      const rawTier = business?.package_tier || business?.subscription_tier || 'starter';
+      const tier = normalizePlan(rawTier);
+      const limit = PLAN_MONTHLY_LIMITS[tier] ?? PLANS[tier]?.limits.maxServices ?? 30;
 
-        // 2. Compute first and last day of current month in ISO format
-        const now = new Date();
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-        const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).toISOString();
+      // 2. Rango del mes actual
+      const now = new Date();
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).toISOString();
+      const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).toISOString();
 
-        // 3. Get total count of bookings created this month
-        const { count, error: cError } = await supabase
-          .from('bookings')
-          .select('id', { count: 'exact', head: true })
-          .eq('business_id', businessId)
-          .gte('created_at', startOfMonth)
-          .lte('created_at', endOfMonth);
+      // 3. Contar citas del mes actual
+      const { count, error: cError } = await supabase
+        .from('bookings')
+        .select('id', { count: 'exact', head: true })
+        .eq('business_id', businessId)
+        .gte('created_at', startOfMonth)
+        .lte('created_at', endOfMonth);
 
-        if (cError) throw cError;
+      if (cError) throw cError;
 
-        if (isCancelled) return;
+      const currentCount = count || 0;
 
-        const currentCount = count || 0;
+      setUsage((prev) => ({
+        ...prev,
+        tier,
+        monthlyLimit: limit,
+        currentCount,
+        isLimitReached: Number.isFinite(limit) ? currentCount >= limit : false,
+        loading: false,
+        error: null,
+      }));
+    } catch (err: any) {
+      setUsage((prev) => ({
+        ...prev,
+        loading: false,
+        error: err?.message || 'Failed to load subscription usage.',
+      }));
+    }
+  }, [businessId]);
 
-        setUsage({
-          tier,
-          monthlyLimit: limit,
-          currentCount,
-          isLimitReached: currentCount >= limit,
-          loading: false,
-          error: null,
-        });
-      } catch (err: any) {
-        if (isCancelled) return;
-        setUsage((prev) => ({
-          ...prev,
-          loading: false,
-          error: err.message || 'Failed to load subscription usage.',
-        }));
+  useEffect(() => {
+    let isCancelled = false;
+
+    const run = async () => {
+      if (!businessId) {
+        setUsage({ ...DEFAULT_USAGE, loading: false, refetch: fetchUsage });
+        return;
       }
+      await fetchUsage();
+      if (isCancelled) return;
     };
 
-    fetchUsage();
+    run();
 
     return () => {
       isCancelled = true;
     };
-  }, [businessId]);
+  }, [businessId, fetchUsage]);
 
-  return usage;
+  return {
+    ...usage,
+    refetch: fetchUsage,
+  };
 };
