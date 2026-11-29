@@ -10,7 +10,7 @@ export interface TierConfig {
 export const TIER_CONFIGS: Record<SubscriptionTier, TierConfig> = {
   free: {
     name: 'Free',
-    monthlyBookingLimit: 75,
+    monthlyBookingLimit: 30,
   },
   pro: {
     name: 'Pro',
