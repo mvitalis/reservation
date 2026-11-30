@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { PLANS, type PlanId as PackageTier } from './plans';
 import {
@@ -93,6 +94,7 @@ async function extractEdgeFunctionError(error: any, fallbackData: any): Promise<
 }
 
 export const ProfilePage: React.FC = () => {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState<boolean>(true);
   const [savingProfile, setSavingProfile] = useState<boolean>(false);
   const [updatingPassword, setUpdatingPassword] = useState<boolean>(false);
@@ -147,8 +149,8 @@ export const ProfilePage: React.FC = () => {
 
         if (authError || !user) {
           if (isMounted) {
-            setMessage({ type: 'error', text: 'Failed to authenticate user.' });
             setLoading(false);
+            navigate('/login', { replace: true });
           }
           return;
         }
@@ -225,7 +227,7 @@ export const ProfilePage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [navigate]);
 
   const handleWiPayReturn = useCallback(async () => {
     const params = new URLSearchParams(window.location.search);
