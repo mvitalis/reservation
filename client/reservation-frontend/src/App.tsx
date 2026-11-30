@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Link, Navigate, useNavigate } from 'react-router-dom';
-import { PayPalScriptProvider } from '@paypal/react-paypal-js';
 import { AdminDashboard } from './AdminDashboard';
 import { PublicBookingView } from './PublicBookingView';
 import { ClientLogin } from './ClientLogin';
@@ -14,10 +13,6 @@ import { supabase } from './supabaseClient';
 import { MasterAdminDashboard } from './MasterAdminDashboard';
 import { AdminGuard } from './AdminGuard';
 import { ThemeToggle } from './ThemeToggle';
-import { useInactivityTimeout } from './useInactivityTimeout';
-import { InactivityModal } from './InactivityModal';
-
-const PAYPAL_CLIENT_ID = 'BAA1egOcwl_6giFBDt96jkkPIHeork6b_VIxvdibRlLEiuLwwaWz5Q4C-qmadXpgrYLhnHX3_hsdp8EN6w';
 
 // Verifica que exista una sesión activa antes de renderizar rutas protegidas
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -253,13 +248,10 @@ function AdminSupportPage() {
   );
 }
 
-// Internal admin navigation wrapper with mobile hamburger menu & inactivity protection
+// Internal admin navigation wrapper with mobile hamburger menu
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-
-  // Protección por inactividad: 15 minutos totales, alerta los últimos 2 minutos
-  const { showWarning, remainingSeconds, resetTimer } = useInactivityTimeout(15, 2);
 
   const handleLogout = async () => {
     try {
@@ -394,114 +386,99 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
       </nav>
 
       <main className="w-full">{children}</main>
-
-      {/* Modal flotante de advertencia por inactividad */}
-      <InactivityModal
-        show={showWarning}
-        remainingSeconds={remainingSeconds}
-        onStayConnected={resetTimer}
-      />
     </div>
   );
 }
 
 function App() {
   return (
-    <PayPalScriptProvider
-      options={{
-        clientId: PAYPAL_CLIENT_ID,
-        currency: 'USD',
-        intent: 'capture',
-      }}
-    >
-      <BrowserRouter>
-        <Routes>
-          {/* AUTHENTICATION & ONBOARDING */}
-          <Route path="/login" element={<ClientLogin />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/setup-business" element={<SetupBusiness />} />
+    <BrowserRouter>
+      <Routes>
+        {/* AUTHENTICATION & ONBOARDING */}
+        <Route path="/login" element={<ClientLogin />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/setup-business" element={<SetupBusiness />} />
 
-          {/* PUBLIC CUSTOMER ROUTES */}
-          <Route path="/book/:slug" element={<PublicBookingView />} />
-          <Route path="/book-id/:id" element={<PublicBookingView />} />
+        {/* PUBLIC CUSTOMER ROUTES */}
+        <Route path="/book/:slug" element={<PublicBookingView />} />
+        <Route path="/book-id/:id" element={<PublicBookingView />} />
 
-          {/* MASTER ADMIN ROUTE */}
-          <Route
-            path="/super-admin"
-            element={
-              <AdminGuard>
-                <MasterAdminDashboard />
-              </AdminGuard>
-            }
-          />
+        {/* MASTER ADMIN ROUTE */}
+        <Route
+          path="/super-admin"
+          element={
+            <AdminGuard>
+              <MasterAdminDashboard />
+            </AdminGuard>
+          }
+        />
 
-          {/* INTERNAL ADMIN ROUTES */}
-          <Route
-            path="/admin"
-            element={
-              <RequireAuth>
-                <AdminLayout>
-                  <AdminDashboard />
-                </AdminLayout>
-              </RequireAuth>
-            }
-          />
+        {/* INTERNAL ADMIN ROUTES */}
+        <Route
+          path="/admin"
+          element={
+            <RequireAuth>
+              <AdminLayout>
+                <AdminDashboard />
+              </AdminLayout>
+            </RequireAuth>
+          }
+        />
 
-          <Route
-            path="/admin/analytics"
-            element={
-              <RequireAuth>
-                <AdminLayout>
-                  <AnalyticsPage />
-                </AdminLayout>
-              </RequireAuth>
-            }
-          />
+        <Route
+          path="/admin/analytics"
+          element={
+            <RequireAuth>
+              <AdminLayout>
+                <AnalyticsPage />
+              </AdminLayout>
+            </RequireAuth>
+          }
+        />
 
-          <Route
-            path="/admin/demo-booking"
-            element={
-              <RequireAuth>
-                <AdminLayout>
-                  <CustomerPreviewWrapper />
-                </AdminLayout>
-              </RequireAuth>
-            }
-          />
+        <Route
+          path="/admin/demo-booking"
+          element={
+            <RequireAuth>
+              <AdminLayout>
+                <CustomerPreviewWrapper />
+              </AdminLayout>
+            </RequireAuth>
+          }
+        />
 
-          <Route
-            path="/admin/profile"
-            element={
-              <RequireAuth>
-                <AdminLayout>
-                  <ProfilePage />
-                </AdminLayout>
-              </RequireAuth>
-            }
-          />
+        <Route
+          path="/admin/profile"
+          element={
+            <RequireAuth>
+              <AdminLayout>
+                <ProfilePage />
+              </AdminLayout>
+            </RequireAuth>
+          }
+        />
 
-          <Route
-            path="/admin/support"
-            element={
-              <RequireAuth>
-                <AdminLayout>
-                  <AdminSupportPage />
-                </AdminLayout>
-              </RequireAuth>
-            }
-          />
+        <Route
+          path="/admin/support"
+          element={
+            <RequireAuth>
+              <AdminLayout>
+                <AdminSupportPage />
+              </AdminLayout>
+            </RequireAuth>
+          }
+        />
 
-          {/* COMPATIBILITY REDIRECTS FOR OLD ADMIN PATHS */}
-          <Route path="/demo-booking" element={<Navigate to="/admin/demo-booking" replace />} />
-          <Route path="/profile" element={<Navigate to="/admin/profile" replace />} />
-          <Route path="/support" element={<Navigate to="/admin/support" replace />} />
+        {/* COMPATIBILITY REDIRECTS FOR OLD ADMIN PATHS */}
+        <Route path="/demo-booking" element={<Navigate to="/admin/demo-booking" replace />} />
+        <Route path="/profile" element={<Navigate to="/admin/profile" replace />} />
+        <Route path="/support" element={<Navigate to="/admin/support" replace />} />
 
-          {/* FALLBACK REDIRECTS */}
-          <Route path="/" element={<Navigate to="/login" replace />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </PayPalScriptProvider>
+        {/* FALLBACK REDIRECTS */}
+        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
 
