@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { PLANS, type PlanId as PackageTier } from './plans';
 
-const ENABLE_SPOTIFY_LOGIN = true;
+const ENABLE_SPOTIFY_LOGIN = false;
 const ENABLE_FACEBOOK_LOGIN = false;
 const ENABLE_LINKEDIN_LOGIN = false;
 
