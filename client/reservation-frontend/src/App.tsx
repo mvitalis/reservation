@@ -19,6 +19,55 @@ import { InactivityModal } from './InactivityModal';
 
 const PAYPAL_CLIENT_ID = 'BAA1egOcwl_6giFBDt96jkkPIHeork6b_VIxvdibRlLEiuLwwaWz5Q4C-qmadXpgrYLhnHX3_hsdp8EN6w';
 
+// Verifica que exista una sesión activa antes de renderizar rutas protegidas
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const navigate = useNavigate();
+  const [checking, setChecking] = useState<boolean>(true);
+  const [authenticated, setAuthenticated] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!active) return;
+      const isAuthed = Boolean(session?.user);
+      setAuthenticated(isAuthed);
+      setChecking(false);
+      if (!isAuthed) {
+        navigate('/login', { replace: true });
+      }
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      const isAuthed = Boolean(session?.user);
+      setAuthenticated(isAuthed);
+      if (!isAuthed) {
+        navigate('/login', { replace: true });
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [navigate]);
+
+  if (checking) {
+    return (
+      <div className="w-full p-8 text-center text-sm text-gray-500 dark:text-slate-400">
+        Verifying session...
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    return null;
+  }
+
+  return <>{children}</>;
+}
+
 // Wrapper interno para la vista previa desde el panel de administración
 function CustomerPreviewWrapper() {
   const [previewSlug, setPreviewSlug] = useState<string | null>(null);
@@ -390,45 +439,55 @@ function App() {
           <Route
             path="/admin"
             element={
-              <AdminLayout>
-                <AdminDashboard />
-              </AdminLayout>
+              <RequireAuth>
+                <AdminLayout>
+                  <AdminDashboard />
+                </AdminLayout>
+              </RequireAuth>
             }
           />
 
           <Route
             path="/admin/analytics"
             element={
-              <AdminLayout>
-                <AnalyticsPage />
-              </AdminLayout>
+              <RequireAuth>
+                <AdminLayout>
+                  <AnalyticsPage />
+                </AdminLayout>
+              </RequireAuth>
             }
           />
 
           <Route
             path="/admin/demo-booking"
             element={
-              <AdminLayout>
-                <CustomerPreviewWrapper />
-              </AdminLayout>
+              <RequireAuth>
+                <AdminLayout>
+                  <CustomerPreviewWrapper />
+                </AdminLayout>
+              </RequireAuth>
             }
           />
 
           <Route
             path="/admin/profile"
             element={
-              <AdminLayout>
-                <ProfilePage />
-              </AdminLayout>
+              <RequireAuth>
+                <AdminLayout>
+                  <ProfilePage />
+                </AdminLayout>
+              </RequireAuth>
             }
           />
 
           <Route
             path="/admin/support"
             element={
-              <AdminLayout>
-                <AdminSupportPage />
-              </AdminLayout>
+              <RequireAuth>
+                <AdminLayout>
+                  <AdminSupportPage />
+                </AdminLayout>
+              </RequireAuth>
             }
           />
 
