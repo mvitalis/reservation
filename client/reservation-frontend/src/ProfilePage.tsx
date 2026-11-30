@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { PLANS, type PlanId as PackageTier } from './plans';
@@ -18,7 +18,6 @@ import {
   Palette,
   Image,
   Sparkles,
-  Wallet,
 } from 'lucide-react';
 
 interface DaySchedule {
@@ -72,6 +71,28 @@ function createInitialSlug(businessName?: string | null): string {
   return `${basePart}-${randomPart}`;
 }
 
+async function extractEdgeFunctionError(error: any, fallbackData: any): Promise<string> {
+  if (fallbackData?.error) {
+    return typeof fallbackData.details === 'string'
+      ? `${fallbackData.error}: ${fallbackData.details}`
+      : fallbackData.error;
+  }
+
+  if (error && 'context' in error && error.context && typeof error.context.json === 'function') {
+    try {
+      const errBody = await error.context.json();
+      if (errBody?.error) {
+        const extra = errBody?.details ? ` (${JSON.stringify(errBody.details)})` : '';
+        return `${errBody.error}${extra}`;
+      }
+    } catch {
+      // Ignore non-JSON error body
+    }
+  }
+
+  return error?.message || 'Unexpected error while communicating with the server.';
+}
+
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState<boolean>(true);
@@ -80,7 +101,6 @@ export const ProfilePage: React.FC = () => {
   const [updatingPlan, setUpdatingPlan] = useState<boolean>(false);
 
   const [targetPlan, setTargetPlan] = useState<PackageTier>('pro');
-  const [paypalTxRef, setPaypalTxRef] = useState<string>('');
   const [originalBusinessName, setOriginalBusinessName] = useState<string>('');
 
   const [profile, setProfile] = useState<UserProfileData>({
@@ -209,43 +229,23 @@ export const ProfilePage: React.FC = () => {
     };
   }, [navigate]);
 
-  const selectedPkgConfig = PLANS[targetPlan] || PLANS['pro'];
-  const parsedAmount = parseFloat(selectedPkgConfig.price.replace(/[^0-9.]/g, ''));
-  const numericPrice =
-    Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount.toFixed(2) : '19.00';
+  const handleWiPayReturn = useCallback(async () => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('status');
+    const transactionId = params.get('transaction_id');
+    const orderId = params.get('order_id');
+    const total = params.get('total');
+    const hash = params.get('hash');
+    const returnedPlan = params.get('plan') as PackageTier | null;
 
-  const paypalPersonalUrl = (import.meta.env.VITE_PAYPAL_PERSONAL_URL as string | undefined)?.trim();
-  const paypalRecipientEmail = (import.meta.env.VITE_PAYPAL_EMAIL as string | undefined)?.trim();
+    if (!status && !transactionId && !orderId) return;
 
-  const buildPayPalPaymentUrl = () => {
-    if (paypalPersonalUrl) {
-      const separator = paypalPersonalUrl.includes('?') ? '&' : '?';
-      return `${paypalPersonalUrl}${separator}amount=${encodeURIComponent(numericPrice)}&currencyCode=USD`;
-    }
-    if (paypalRecipientEmail) {
-      return `https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=${encodeURIComponent(
-        paypalRecipientEmail
-      )}&item_name=${encodeURIComponent(
-        `${selectedPkgConfig.name} Plan (1 Year)`
-      )}&amount=${encodeURIComponent(numericPrice)}&currency_code=USD`;
-    }
-    return `https://www.paypal.com/myaccount/transfer/send`;
-  };
+    window.history.replaceState({}, '', window.location.pathname);
 
-  const handleOpenPayPal = () => {
-    setMessage(null);
-    const url = buildPayPalPaymentUrl();
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
-  const handleConfirmPersonalPayPalPayment = async () => {
-    if (targetPlan === 'starter') return;
-
-    const cleanRef = paypalTxRef.trim();
-    if (!cleanRef) {
+    if (!status || status.toLowerCase() !== 'success') {
       setMessage({
         type: 'error',
-        text: 'Please enter your PayPal transaction ID or payment note before confirming.',
+        text: 'WiPay payment was not completed or was cancelled.',
       });
       return;
     }
@@ -254,36 +254,56 @@ export const ProfilePage: React.FC = () => {
     setMessage(null);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        throw new Error('No active session found. Please sign in again.');
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        throw new Error('Session expired. Please sign in again to confirm your payment.');
       }
 
-      const nextExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
-      const matchColumn = profile.businessId ? 'id' : 'owner_id';
-      const matchValue = profile.businessId || user.id;
+      const planToActivate =
+        returnedPlan && (returnedPlan === 'pro' || returnedPlan === 'business')
+          ? returnedPlan
+          : targetPlan;
 
-      const { error } = await supabase
-        .from('businesses')
-        .update({
-          package_tier: targetPlan,
-          plan: targetPlan,
-          subscription_tier: targetPlan,
-          subscription_expires_at: nextExpiresAt,
-          renewal_reminder_sent: false,
-        })
-        .eq(matchColumn, matchValue);
+      const { data: result, error } = await supabase.functions.invoke('wipay-order', {
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: {
+          action: 'verify',
+          status,
+          transactionId,
+          orderId,
+          total,
+          hash,
+          planId: planToActivate,
+          businessId: profile.businessId,
+        },
+      });
 
-      if (error) throw error;
+      if (error || !result?.success) {
+        const detailMsg = await extractEdgeFunctionError(error, result);
+        throw new Error(detailMsg);
+      }
+
+      const activatedTier = (result.packageTier || planToActivate) as PackageTier;
+      const nextExpiresAt =
+        result.subscriptionExpiresAt ||
+        new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
 
       setProfile((prev) => ({
         ...prev,
-        selectedPackage: targetPlan,
+        selectedPackage: activatedTier,
         subscriptionExpiresAt: nextExpiresAt,
       }));
-      setPaypalTxRef('');
 
       const recipientEmail = profile.notificationEmail || profile.usernameEmail;
+      const paidPlanConfig = PLANS[activatedTier] || PLANS[targetPlan] || PLANS.pro;
+      const parsedPlanAmount = parseFloat(paidPlanConfig.price.replace(/[^0-9.]/g, ''));
+      const fallbackAmount =
+        Number.isFinite(parsedPlanAmount) && parsedPlanAmount > 0
+          ? parsedPlanAmount.toFixed(2)
+          : '19.00';
+
       if (recipientEmail) {
         try {
           await fetch('/api/mailer', {
@@ -292,30 +312,84 @@ export const ProfilePage: React.FC = () => {
             body: JSON.stringify({
               toEmail: recipientEmail,
               businessName: profile.businessName,
-              planName: selectedPkgConfig.name,
-              amount: numericPrice,
+              planName: paidPlanConfig.name,
+              amount: total || fallbackAmount,
               currency: 'USD',
-              transactionId: `PAYPAL-${cleanRef}`,
+              transactionId: result.transactionId || transactionId,
               expiresAt: nextExpiresAt,
-              provider: 'PayPal (Personal)',
+              provider: 'WiPay',
             }),
           });
         } catch (emailErr) {
-          console.error('Failed to send PayPal receipt email:', emailErr);
+          console.error('Failed to send subscription receipt email:', emailErr);
         }
       }
 
       setMessage({
         type: 'success',
-        text: `PayPal payment recorded (${cleanRef})! ${selectedPkgConfig.name} plan activated for 1 year (365 days).`,
+        text: 'WiPay payment confirmed! Your plan has been activated/extended for 1 year (365 days), and a receipt has been sent to your email.',
       });
     } catch (err: any) {
-      console.error('PayPal confirmation error:', err);
+      console.error('WiPay return verification error:', err);
       setMessage({
         type: 'error',
-        text: err?.message || 'Error confirming PayPal payment.',
+        text: err?.message || 'Payment could not be verified.',
       });
     } finally {
+      setUpdatingPlan(false);
+    }
+  }, [
+    profile.businessId,
+    profile.businessName,
+    profile.notificationEmail,
+    profile.usernameEmail,
+    targetPlan,
+  ]);
+
+  useEffect(() => {
+    if (!loading) {
+      handleWiPayReturn();
+    }
+  }, [loading, handleWiPayReturn]);
+
+  const handleWiPayCheckout = async () => {
+    if (targetPlan === 'starter') return;
+
+    setUpdatingPlan(true);
+    setMessage(null);
+
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        throw new Error('No active session found. Please sign in again.');
+      }
+
+      const returnUrl = `${window.location.origin}${window.location.pathname}?plan=${targetPlan}`;
+
+      const { data, error } = await supabase.functions.invoke('wipay-order', {
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: {
+          action: 'create',
+          planId: targetPlan,
+          businessId: profile.businessId,
+          returnUrl,
+        },
+      });
+
+      if (error || !data?.url) {
+        const detailMsg = await extractEdgeFunctionError(error, data);
+        throw new Error(detailMsg);
+      }
+
+      window.location.href = data.url;
+    } catch (err: any) {
+      console.error('WiPay checkout error:', err);
+      setMessage({
+        type: 'error',
+        text: err?.message || 'Error redirecting to WiPay.',
+      });
       setUpdatingPlan(false);
     }
   };
@@ -541,6 +615,11 @@ export const ProfilePage: React.FC = () => {
     );
   }
 
+  const selectedPkgConfig = PLANS[targetPlan] || PLANS['pro'];
+  const parsedAmount = parseFloat(selectedPkgConfig.price.replace(/[^0-9.]/g, ''));
+  const numericPrice =
+    Number.isFinite(parsedAmount) && parsedAmount > 0 ? parsedAmount.toFixed(2) : '19.00';
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-950 py-10 px-4 sm:px-6 text-slate-900 dark:text-slate-100 font-sans">
       <div className="max-w-3xl mx-auto space-y-8">
@@ -596,7 +675,7 @@ export const ProfilePage: React.FC = () => {
           </div>
         </div>
 
-        {/* SECTION 2: Subscription & Plan Management with PayPal */}
+        {/* SECTION 2: Subscription & Plan Management with WiPay */}
         <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-5">
           <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-700">
             <div className="flex items-center gap-2">
@@ -655,41 +734,19 @@ export const ProfilePage: React.FC = () => {
                 </span>
               </div>
 
-              <p className="text-xs text-gray-600 dark:text-slate-400">
-                {paypalRecipientEmail
-                  ? `Send $${numericPrice} USD to your personal PayPal account (${paypalRecipientEmail}), then enter the transaction reference below to activate the plan.`
-                  : `Open PayPal to send $${numericPrice} USD to your personal PayPal account, then enter the transaction reference below to activate the plan.`}
-              </p>
-
               <button
                 type="button"
                 disabled={updatingPlan}
-                onClick={handleOpenPayPal}
-                className="w-full py-3 px-4 bg-[#0070ba] hover:bg-[#005ea6] text-white font-semibold rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                onClick={handleWiPayCheckout}
+                className="w-full py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
               >
-                <Wallet className="w-4 h-4" />
+                <CreditCard className="w-4 h-4" />
                 <span>
-                  Open PayPal — {selectedPkgConfig.name} (${numericPrice} USD)
+                  {updatingPlan
+                    ? 'Redirecting to WiPay...'
+                    : `Pay with WiPay — ${selectedPkgConfig.name} ($${numericPrice} USD)`}
                 </span>
               </button>
-
-              <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                <input
-                  type="text"
-                  value={paypalTxRef}
-                  onChange={(e) => setPaypalTxRef(e.target.value)}
-                  placeholder="Enter PayPal Transaction ID / reference"
-                  className="flex-1 p-2.5 border border-gray-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-800 text-gray-800 dark:text-slate-100 focus:ring-2 focus:ring-[#0070ba] placeholder-slate-400"
-                />
-                <button
-                  type="button"
-                  disabled={updatingPlan || !paypalTxRef.trim()}
-                  onClick={handleConfirmPersonalPayPalPayment}
-                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
-                >
-                  {updatingPlan ? 'Activating...' : 'Confirm PayPal Payment'}
-                </button>
-              </div>
             </div>
           )}
 
