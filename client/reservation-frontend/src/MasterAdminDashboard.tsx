@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { UserManagement } from './UserManagement';
@@ -27,6 +27,12 @@ type TabType = 'overview' | 'tickets' | 'users' | 'logs' | 'settings';
 
 export const MasterAdminDashboard: React.FC = () => {
   const navigate = useNavigate();
+  const isMountedRef = useRef<boolean>(true);
+  const hasLoadedInitialDataRef = useRef<boolean>(false);
+
+  const [authChecked, setAuthChecked] = useState<boolean>(false);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [openTicketCount, setOpenTicketCount] = useState<number>(0);
@@ -50,14 +56,24 @@ export const MasterAdminDashboard: React.FC = () => {
   const [editName, setEditName] = useState<string>('');
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
+  const redirectToLogin = useCallback(() => {
+    if (!isMountedRef.current) return;
+    setIsAuthenticated(false);
+    setAuthChecked(true);
+    navigate('/login', { replace: true });
+  }, [navigate]);
+
   const fetchOpenTicketsCount = useCallback(async () => {
     try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user) return;
+
       const { count, error } = await supabase
         .from('support_tickets')
         .select('*', { count: 'exact', head: true })
         .in('status', ['open', 'in_progress']);
 
-      if (!error && typeof count === 'number') {
+      if (!error && typeof count === 'number' && isMountedRef.current) {
         setOpenTicketCount(count);
       }
     } catch (err) {
@@ -65,9 +81,16 @@ export const MasterAdminDashboard: React.FC = () => {
     }
   }, []);
 
-  const fetchMasterData = async () => {
+  const fetchMasterData = useCallback(async () => {
+    if (!isMountedRef.current) return;
     setLoading(true);
     try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user) {
+        redirectToLogin();
+        return;
+      }
+
       const [
         bizRes,
         svcRes,
@@ -85,6 +108,8 @@ export const MasterAdminDashboard: React.FC = () => {
         supabase.rpc('get_db_remaining_mb'),
         supabase.from('businesses').select('id, name, created_at, owner_id').order('created_at', { ascending: false }),
       ]);
+
+      if (!isMountedRef.current) return;
 
       const calculatedRevenue = (revenueRes.data || []).reduce(
         (sum, item) => sum + (Number(item.amount) || 0),
@@ -105,27 +130,79 @@ export const MasterAdminDashboard: React.FC = () => {
     } catch (err) {
       console.error('Error loading master dashboard data:', err);
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, [fetchOpenTicketsCount, redirectToLogin]);
 
   useEffect(() => {
-    fetchMasterData();
-  }, []);
+    isMountedRef.current = true;
+
+    const verifySession = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!isMountedRef.current) return;
+
+      if (session?.user) {
+        setIsAuthenticated(true);
+        setAuthChecked(true);
+        if (!hasLoadedInitialDataRef.current) {
+          hasLoadedInitialDataRef.current = true;
+          fetchMasterData();
+        }
+        return;
+      }
+
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!isMountedRef.current) return;
+
+      if (!user) {
+        redirectToLogin();
+        return;
+      }
+
+      setIsAuthenticated(true);
+      setAuthChecked(true);
+      if (!hasLoadedInitialDataRef.current) {
+        hasLoadedInitialDataRef.current = true;
+        fetchMasterData();
+      }
+    };
+
+    verifySession();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!isMountedRef.current) return;
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        hasLoadedInitialDataRef.current = false;
+        redirectToLogin();
+      } else {
+        setIsAuthenticated(true);
+        setAuthChecked(true);
+      }
+    });
+
+    return () => {
+      isMountedRef.current = false;
+      subscription.unsubscribe();
+    };
+  }, [fetchMasterData, redirectToLogin]);
 
   useEffect(() => {
-    if (activeTab === 'tickets') {
+    if (isAuthenticated && activeTab === 'tickets') {
       fetchOpenTicketsCount();
     }
-  }, [activeTab, fetchOpenTicketsCount]);
+  }, [activeTab, isAuthenticated, fetchOpenTicketsCount]);
 
   const handleLogout = async () => {
     try {
+      hasLoadedInitialDataRef.current = false;
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
       navigate('/login', { replace: true });
     } catch (err: any) {
       console.error('Error logging out:', err.message);
+      navigate('/login', { replace: true });
     }
   };
 
@@ -171,6 +248,18 @@ export const MasterAdminDashboard: React.FC = () => {
       setIsSaving(false);
     }
   };
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 text-sm">
+        Verifying session...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return null;
+  }
 
   // Filter & Sort businesses
   const filteredBusinesses = businesses
