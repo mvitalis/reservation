@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from './supabaseClient';
@@ -27,6 +26,8 @@ interface Booking {
     name: string;
   } | null;
 }
+
+const TRIAL_DAYS = 90; // 3 meses
 
 export const AdminDashboard: React.FC = () => {
   const [businessId, setBusinessId] = useState<string>('');
@@ -124,7 +125,7 @@ export const AdminDashboard: React.FC = () => {
           }
         }
 
-        // Consideramos trial si está en pro/business, no tiene orden de pago registrada aún y vence en <= 30 días
+        // Consideramos trial si está en pro/business, no tiene orden de pago registrada aún y vence en <= 90 días (3 meses)
         const remainingDays = effectiveExpiry
           ? Math.ceil((new Date(effectiveExpiry).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
           : null;
@@ -133,7 +134,7 @@ export const AdminDashboard: React.FC = () => {
           !data.paypal_order_id &&
           remainingDays !== null &&
           remainingDays > 0 &&
-          remainingDays <= 30;
+          remainingDays <= TRIAL_DAYS;
 
         setBusinessId(data.id);
         setBusinessName(data.name);
@@ -334,12 +335,12 @@ export const AdminDashboard: React.FC = () => {
               )}
               <div>
                 <h4 className="text-sm font-bold">
-                  Plan {packageTier.toUpperCase()} {isTrialing ? '(Prueba gratuita de 30 días)' : '(Suscripción anual • 1 año)'}
+                  Plan {packageTier.toUpperCase()} {isTrialing ? '(Prueba gratuita de 3 meses)' : '(Suscripción anual • 1 año)'}
                 </h4>
                 <p className="text-xs opacity-90">
                   {daysRemaining > 0
                     ? isTrialing
-                      ? `Te quedan ${daysRemaining} día(s) de prueba gratis (vence el ${new Date(subscriptionExpiresAt!).toLocaleDateString()}). Si no pagas al vencer, pasarás al plan Starter.`
+                      ? `Te quedan ${daysRemaining} día(s) de prueba gratis de 3 meses (vence el ${new Date(subscriptionExpiresAt!).toLocaleDateString()}). Si no pagas al vencer, pasarás al plan Starter.`
                       : `Tu suscripción anual vence en ${daysRemaining} día(s) (${new Date(subscriptionExpiresAt!).toLocaleDateString()}).`
                     : 'Tu período ha expirado.'}
                 </p>

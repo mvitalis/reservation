@@ -9,7 +9,6 @@ export interface PlanConfig {
   durationDays?: number;
   description: string;
   features: string[];
-  paypalPlanId?: string;
   limits: {
     maxServices: number;
     allowCustomSlug: boolean;
@@ -40,11 +39,10 @@ export const PLANS: Record<PlanId, PlanConfig> = {
     name: 'Pro',
     price: '$4.00/yr',
     billingPeriod: 'yearly',
-    trialDays: 30,
+    trialDays: 90,
     durationDays: 365,
-    description: '30-day free trial, then $4.00/year for growing businesses',
-    features: ['30-Day Free Trial', 'Unlimited Services', '300 Bookings / mth', 'Email Notifications'],
-    paypalPlanId: 'P-XXXXXXXXXXXXXXXXXXXX',
+    description: '3-month free trial, then $4.00/year for growing businesses',
+    features: ['3-Month Free Trial', 'Unlimited Services', '300 Bookings / mth', 'Email Notifications'],
     limits: {
       maxServices: 999,
       allowCustomSlug: true,
@@ -57,11 +55,10 @@ export const PLANS: Record<PlanId, PlanConfig> = {
     name: 'Business',
     price: '$9.00/yr',
     billingPeriod: 'yearly',
-    trialDays: 30,
+    trialDays: 90,
     durationDays: 365,
-    description: '30-day free trial, then $9.00/year for multi-location teams',
-    features: ['30-Day Free Trial', 'Everything in Pro', 'Multiple Locations', 'Priority Support'],
-    paypalPlanId: 'P-YYYYYYYYYYYYYYYYYYYY',
+    description: '3-month free trial, then $9.00/year for multi-location teams',
+    features: ['3-Month Free Trial', 'Everything in Pro', 'Multiple Locations', 'Priority Support'],
     limits: {
       maxServices: 999,
       allowCustomSlug: true,

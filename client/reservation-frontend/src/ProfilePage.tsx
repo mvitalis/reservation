@@ -681,7 +681,7 @@ export const ProfilePage: React.FC = () => {
             <div className="flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-purple-600 dark:text-purple-400" />
               <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
-                Subscription Plan (30-Day Free Trial • 1 Year)
+                Subscription Plan (3-Month Free Trial • 1 Year)
               </h2>
             </div>
             <span className="text-xs font-bold uppercase tracking-wider bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 px-3 py-1 rounded-full border border-purple-200 dark:border-purple-800">
