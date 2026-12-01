@@ -1,4 +1,4 @@
-import handler from '../../../api/support.js';
+import handler from '../../../../api/support.js';
 
 export const config = {
   path: '/api/support',

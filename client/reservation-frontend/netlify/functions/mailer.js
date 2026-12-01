@@ -1,4 +1,4 @@
-import handler from '../../../api/mailer.js';
+import handler from '../../../../api/mailer.js';
 
 export const config = {
   path: ['/api/mailer'],

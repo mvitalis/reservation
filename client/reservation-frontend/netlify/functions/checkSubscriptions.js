@@ -1,4 +1,4 @@
-import handler from '../../../api/checkSubscriptions.js';
+import handler from '../../../../api/checkSubscriptions.js';
 
 export default async function netlifyScheduledHandler() {
   const req = {

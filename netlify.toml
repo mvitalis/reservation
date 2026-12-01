@@ -16,11 +16,6 @@
   status = 200
 
 [[redirects]]
-  from = "/api/sendEmail"
-  to = "/.netlify/functions/mailer"
-  status = 200
-
-[[redirects]]
   from = "/api/support"
   to = "/.netlify/functions/support"
   status = 200

@@ -1,4 +1,4 @@
-import handler from '../../../api/sendEmail.js';
+import handler from '../../../../api/sendEmail.js';
 
 export const config = {
   path: '/api/sendEmail',

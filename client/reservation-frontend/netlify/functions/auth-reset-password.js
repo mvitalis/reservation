@@ -1,4 +1,4 @@
-import handler from '../../../api/auth/reset-password.js';
+import handler from '../../../../api/auth/reset-password.js';
 
 export const config = {
   path: '/api/auth/reset-password',
