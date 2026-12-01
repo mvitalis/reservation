@@ -1,7 +1,7 @@
-import handler from '../../../../api/auth/reset-password.js';
+import handler from '../../../../api/auth/request-password-reset.js';
 
 export const config = {
-  path: '/api/auth/reset-password',
+  path: '/api/auth/request-password-reset.js',
 };
 
 export default async function netlifyResetPasswordHandler(req) {

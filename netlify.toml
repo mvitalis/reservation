@@ -26,7 +26,7 @@
   status = 200
 
 [[redirects]]
-  from = "/api/auth/reset-password"
+  from = "/api/auth/request-password-reset.js"
   to = "/.netlify/functions/auth-reset-password"
   status = 200
 
