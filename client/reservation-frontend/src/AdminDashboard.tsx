@@ -577,6 +577,13 @@ export const AdminDashboard: React.FC = () => {
           </div>
         )}
 
+        {activeTab === 'calendar' && (
+          <AppointmentsCalendarView
+            bookings={filteredBookings}
+            onStatusChange={handleStatusChange}
+          />
+        )}
+
         {activeTab === 'services' && <ServiceManager key={`services-${refreshTrigger}`} />}
         {activeTab === 'locations' && <LocationManager key={`locations-${refreshTrigger}`} />}
         {activeTab === 'staff' && <StaffManager key={`staff-${refreshTrigger}`} />}
