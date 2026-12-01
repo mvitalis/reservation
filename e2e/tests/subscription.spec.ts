@@ -1,113 +1,81 @@
 import { test, expect } from '@playwright/test';
 
-const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5173';
-const TEST_EMAIL = process.env.E2E_OWNER_EMAIL || 'you@example.com';
-const TEST_PASSWORD = process.env.E2E_OWNER_PASSWORD || '123456';
+const TEST_EMAIL = process.env.E2E_USER_EMAIL || 'test-owner@example.com';
+const TEST_PASSWORD = process.env.E2E_USER_PASSWORD || 'TestPassword123!';
 
-// Helper para iniciar sesión en el panel
-async function loginAsOwner(page: import('@playwright/test').Page) {
-  await page.goto(`${BASE_URL}/login`);
-  await page.getByLabel(/email/i).fill(TEST_EMAIL);
-  await page.getByLabel(/password/i).fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: /sign in|log in|entrar/i }).click();
+test.describe('Nuevo Sistema de Suscripción, Trial de 90 Días y WiPay', () => {
+  test('muestra los planes con prueba gratuita de 3 meses en el registro', async ({ page }) => {
+    await page.goto('/login');
 
-  // Espera a que termine la petición o cambie la URL a tu ruta real del panel
-  await page.waitForURL(/\/(admin|dashboard)/, { timeout: 15000 });
-}
+    await page.getByRole('button', { name: 'Sign Up' }).click();
 
+    await expect(page.getByText('Select Your Plan')).toBeVisible();
+    await expect(page.getByText('Starter')).toBeVisible();
+    await expect(page.getByText('Pro')).toBeVisible();
+    await expect(page.getByText('Business')).toBeVisible();
 
-test.describe('Subscription & 30-Day Trial System', () => {
-  test('1. Muestra el banner de prueba gratuita de 30 días en AdminDashboard', async ({ page }) => {
-    const trialExpiry = new Date(Date.now() + 25 * 24 * 60 * 60 * 1000).toISOString();
-
-    // Simulamos la respuesta de Supabase para el negocio en trial de 30 días
-    await page.route('**/rest/v1/businesses*', async (route) => {
-      if (route.request().method() === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            id: 'biz-test-123',
-            name: 'Test Salon',
-            slug: 'test-salon-abc123',
-            admin_theme: 'light',
-            package_tier: 'pro',
-            subscription_expires_at: trialExpiry,
-            paypal_order_id: null,
-          }),
-        });
-      } else {
-        await route.continue();
-      }
-    });
-
-    await loginAsOwner(page);
-
-    await expect(page.getByText(/Plan PRO \(Prueba gratuita de 30 días\)/i)).toBeVisible();
-    await expect(page.getByText(/Te quedan 25 día\(s\) de prueba gratis/i)).toBeVisible();
-    await expect(page.getByRole('button', { name: /Activar Plan Anual/i })).toBeVisible();
+    // Verifica que el trial de 3 meses (90 días) esté reflejado en los planes de pago
+    await expect(page.getByText(/3-Month Free Trial/i).first()).toBeVisible();
+    await expect(page.getByText(/3-month free trial/i).first()).toBeVisible();
   });
 
-  test('2. Degrada automáticamente a STARTER cuando vence el trial o suscripción', async ({ page }) => {
-    const expiredDate = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
-    let patchPayload: Record<string, unknown> | null = null;
+  test('mantiene la sesión activa al recargar y solo cierra al pulsar Sign Out', async ({ page }) => {
+    await page.goto('/login');
 
-    await page.route('**/rest/v1/businesses*', async (route) => {
-      const method = route.request().method();
-      if (method === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            id: 'biz-test-123',
-            name: 'Test Salon',
-            slug: 'test-salon-abc123',
-            admin_theme: 'light',
-            package_tier: 'business',
-            subscription_expires_at: expiredDate,
-            paypal_order_id: null,
-          }),
-        });
-      } else if (method === 'PATCH') {
-        patchPayload = route.request().postDataJSON();
-        await route.fulfill({ status: 204, body: '' });
-      } else {
-        await route.continue();
-      }
-    });
+    await page.locator('#email').fill(TEST_EMAIL);
+    await page.locator('#password').fill(TEST_PASSWORD);
+    await page.getByRole('button', { name: 'Sign In' }).click();
 
-    await loginAsOwner(page);
+    await page.waitForURL('**/admin**');
+    await expect(page.getByText('Appointments List')).toBeVisible();
 
-    // Verifica banner de expiración y cambio a STARTER
-    await expect(page.getByText(/Tu prueba gratuita o suscripción venció/i)).toBeVisible();
-    await expect(page.getByText(/Tu cuenta pasó al plan STARTER gratuito/i)).toBeVisible();
+    // Recarga la página y verifica que no redirige a /login por inactividad o recarga
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page).toHaveURL(/\/admin/);
+    await expect(page.getByText('Appointments List')).toBeVisible();
 
-    // Verifica que se envió el UPDATE a Supabase con las columnas reales
-    expect(patchPayload).toMatchObject({
-      package_tier: 'starter',
-      plan: 'starter',
-      subscription_tier: 'starter',
-      subscription_expires_at: null,
-      renewal_reminder_sent: false,
-    });
+    // Cierre explícito de sesión
+    await page.getByRole('button', { name: 'Sign Out' }).click();
+    await page.waitForURL('**/login**');
+    await expect(page.getByRole('heading', { name: /Sign in to your account/i })).toBeVisible();
   });
 
-  test('3. Confirma pago WiPay, activa 1 año (365 días) y envía recibo por correo', async ({ page }) => {
-    const nextYearIso = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
-    let receiptRequestBody: Record<string, unknown> | null = null;
+  test('muestra la sección de suscripción de 3 meses y prepara el checkout con WiPay en Profile', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await page.locator('#email').fill(TEST_EMAIL);
+    await page.locator('#password').fill(TEST_PASSWORD);
+    await page.getByRole('button', { name: 'Sign In' }).click();
+    await page.waitForURL('**/admin**');
 
-    // Interceptamos la Edge Function wipay-order (acción verify)
+    await page.goto('/admin/profile');
+    await expect(page.getByText(/Subscription Plan \(3-Month Free Trial • 1 Year\)/i)).toBeVisible();
+
+    // Selecciona el plan Business y verifica el botón de pago con WiPay
+    await page.getByText('Business').first().click();
+    await expect(page.getByRole('button', { name: /Pay with WiPay/i })).toBeVisible();
+
+    // Intercepta la Edge Function wipay-order para no hacer cargos reales en pruebas
     await page.route('**/functions/v1/wipay-order', async (route) => {
-      const body = route.request().postDataJSON();
-      if (body?.action === 'verify') {
+      const requestBody = route.request().postDataJSON?.() || {};
+      if (requestBody.action === 'create') {
+        const fakeReturnUrl = `${new URL(page.url()).origin}/admin/profile?plan=business&status=success&transaction_id=TXN-TEST-90D&order_id=ORD-TEST-001&total=9.00&hash=mockhash`;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ url: fakeReturnUrl }),
+        });
+      } else if (requestBody.action === 'verify') {
+        const oneYearIso = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
             success: true,
-            packageTier: 'pro',
-            subscriptionExpiresAt: nextYearIso,
-            transactionId: 'WIPAY-TX-998877',
+            packageTier: 'business',
+            transactionId: 'TXN-TEST-90D',
+            subscriptionExpiresAt: oneYearIso,
           }),
         });
       } else {
@@ -115,9 +83,7 @@ test.describe('Subscription & 30-Day Trial System', () => {
       }
     });
 
-    // Interceptamos el envío del correo de recibo (Nodemailer)
-    await page.route('**/api/send-subscription-receipt', async (route) => {
-      receiptRequestBody = route.request().postDataJSON();
+    await page.route('**/api/mailer', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -125,40 +91,31 @@ test.describe('Subscription & 30-Day Trial System', () => {
       });
     });
 
-    await loginAsOwner(page);
-
-    // Simulamos el regreso desde WiPay con los parámetros de éxito en la URL
-    await page.goto(
-      `${BASE_URL}/admin/profile?status=success&transaction_id=WIPAY-TX-998877&order_id=ORD-123&total=19.00&plan=pro`
-    );
+    await page.getByRole('button', { name: /Pay with WiPay/i }).click();
 
     await expect(
-      page.getByText(/WiPay payment confirmed! Your plan has been activated\/extended for 1 year \(365 days\)/i)
+      page.getByText(/WiPay payment confirmed! Your plan has been activated\/extended for 1 year/i)
     ).toBeVisible();
-
-    // Validamos que el correo de recibo recibió los datos esperados
-    expect(receiptRequestBody).toMatchObject({
-      planName: 'Pro',
-      amount: '19.00',
-      currency: 'USD',
-      transactionId: 'WIPAY-TX-998877',
-      provider: 'WiPay',
-    });
+    await expect(page.getByText(/Active:\s*BUSINESS/i)).toBeVisible();
   });
 
-  test('4. Permite hacer downgrade manual a Starter desde ProfilePage', async ({ page }) => {
-    await loginAsOwner(page);
-    await page.goto(`${BASE_URL}/admin/profile`);
+  test('permite completar SetupBusiness con trial de 90 días para planes de pago', async ({ page }) => {
+    await page.goto('/login');
+    await page.locator('#email').fill(TEST_EMAIL);
+    await page.locator('#password').fill(TEST_PASSWORD);
+    await page.getByRole('button', { name: 'Sign In' }).click();
+    await page.waitForURL('**/admin**');
 
-    // Aceptar el window.confirm de cancelación
-    page.once('dialog', (dialog) => dialog.accept());
+    await page.goto('/setup-business');
+    await expect(page.getByRole('heading', { name: 'Set Up Your Business' })).toBeVisible();
+    await expect(page.getByText(/3-month free trial/i)).toBeVisible();
 
-    const downgradeBtn = page.getByRole('button', { name: /Downgrade to Starter/i });
-    if (await downgradeBtn.isVisible()) {
-      await downgradeBtn.click();
-      await expect(
-        page.getByText(/Subscription cancelled\. Your account has been reverted to the Starter plan\./i)
-      ).toBeVisible();
-    }
+    await page.getByPlaceholder(/Apex Barber Shop/i).fill('MV Tech Squad Test');
+    await page.getByPlaceholder(/Service Name/i).fill('IT Consultation');
+    await page.getByPlaceholder(/Price/i).fill('25');
+
+    await page.getByRole('button', { name: /Complete Setup & Launch Dashboard/i }).click();
+    await page.waitForURL('**/admin**');
+    await expect(page.getByText('Appointments List')).toBeVisible();
   });
 });

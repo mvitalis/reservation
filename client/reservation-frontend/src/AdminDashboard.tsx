@@ -5,6 +5,7 @@ import { ServiceManager } from './ServiceManager';
 import { LocationManager } from './LocationManager';
 import { StaffManager } from './StaffManager';
 import { CreditCard, AlertCircle } from 'lucide-react';
+import { AppointmentsCalendarView } from './AppointmentsCalendarView';
 
 interface Booking {
   id: string;
@@ -38,7 +39,7 @@ export const AdminDashboard: React.FC = () => {
   const [wasDowngradedOnExpiry, setWasDowngradedOnExpiry] = useState<boolean>(false);
   const [isTrialing, setIsTrialing] = useState<boolean>(false);
 
-  const [activeTab, setActiveTab] = useState<'bookings' | 'services' | 'locations' | 'staff'>('bookings');
+  const [activeTab, setActiveTab] = useState<'bookings' | 'calendar' | 'services' | 'locations' | 'staff'>('bookings');
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [filterDate, setFilterDate] = useState<string>('');
@@ -400,6 +401,16 @@ export const AdminDashboard: React.FC = () => {
             }`}
           >
             Appointments List
+          </button>
+          <button
+            onClick={() => setActiveTab('calendar')}
+            className={`pb-3 font-semibold text-sm transition-colors border-b-2 whitespace-nowrap cursor-pointer ${
+              activeTab === 'calendar'
+                ? 'border-purple-600 dark:border-purple-500 text-purple-600 dark:text-purple-400'
+                : 'border-transparent text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200'
+            }`}
+          >
+            Calendar View
           </button>
           <button
             onClick={() => setActiveTab('services')}
