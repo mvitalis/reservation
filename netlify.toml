@@ -11,6 +11,32 @@
   schedule = "0 8 * * *"
 
 [[redirects]]
+  from = "/api/mailer"
+  to = "/.netlify/functions/mailer"
+  status = 200
+
+[[redirects]]
+  from = "/api/sendEmail"
+  to = "/.netlify/functions/mailer"
+  status = 200
+
+[[redirects]]
+  from = "/api/support"
+  to = "/.netlify/functions/support"
+  status = 200
+
+[[redirects]]
+  from = "/api/sendEmail"
+  to = "/.netlify/functions/sendEmail"
+  status = 200
+
+[[redirects]]
+  from = "/api/auth/reset-password"
+  to = "/.netlify/functions/auth-reset-password"
+  status = 200
+
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
