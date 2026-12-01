@@ -131,8 +131,13 @@ export const PublicBookingView: React.FC<PublicBookingViewProps> = ({
   const TURNSTILE_SITE_KEY =
     import.meta.env.VITE_TURNSTILE_SITE_KEY ||
     import.meta.env.REACT_APP_TURNSTILE_SITE_KEY ||
-    '1x00000000000000000000AA';
-
+    '';
+  const isDarkTheme =
+    businessInfo.public_theme === 'dark' ||
+    (businessInfo.public_theme === 'system' &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches);
+      
   // Aplicar el tema público y limpiar al desmontar
   useEffect(() => {
     const root = document.documentElement;
@@ -850,19 +855,25 @@ export const PublicBookingView: React.FC<PublicBookingViewProps> = ({
                     />
                   </div>
 
-                  <div className="flex justify-center my-4">
-                    <Turnstile
-                      ref={turnstileRef}
-                      siteKey={TURNSTILE_SITE_KEY}
-                      onSuccess={(token) => setTurnstileToken(token)}
-                      onExpire={() => setTurnstileToken(null)}
-                      onError={() => setTurnstileToken(null)}
-                      options={{
-                        theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
-                        size: 'normal',
-                      }}
-                    />
-                  </div>
+                  {TURNSTILE_SITE_KEY ? (
+                    <div className="flex justify-center my-4">
+                      <Turnstile
+                        ref={turnstileRef}
+                        siteKey={TURNSTILE_SITE_KEY}
+                        onSuccess={(token) => setTurnstileToken(token)}
+                        onExpire={() => setTurnstileToken(null)}
+                        onError={() => setTurnstileToken(null)}
+                        options={{
+                          theme: isDarkTheme ? 'dark' : 'light',
+                          size: 'normal',
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="p-3 my-4 text-xs text-center rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                      Turnstile site key is not configured (VITE_TURNSTILE_SITE_KEY).
+                    </div>
+                  )}
 
                   <button
                     type="submit"
