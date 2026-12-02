@@ -1,7 +1,7 @@
 import handler from '../../../../api/mailer.js';
 
 export const config = {
-  path: ['/api/mailer'],
+  path: ['/api/mailer', '/api/_handlers/send-subscription-receipt', '/api/_handlers/sendVerification'],
 };
 
 export default async function netlifyMailerHandler(req) {
@@ -14,10 +14,13 @@ export default async function netlifyMailerHandler(req) {
     }
   }
 
+  const headersObj = Object.fromEntries(req.headers.entries());
+
   const mockReq = {
     method: req.method,
+    url: req.url || headersObj['x-nf-original-url'] || '',
     body: parsedBody,
-    headers: Object.fromEntries(req.headers.entries()),
+    headers: headersObj,
   };
 
   let statusCode = 200;

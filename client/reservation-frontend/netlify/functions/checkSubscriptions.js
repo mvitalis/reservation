@@ -1,16 +1,34 @@
 import handler from '../../../../api/checkSubscriptions.js';
 
-export default async function netlifyScheduledHandler() {
-  const req = {
-    headers: {
-      authorization: `Bearer ${process.env.CRON_SECRET}`,
-    },
+export const config = {
+  schedule: '0 8 * * *',
+};
+
+export default async function netlifyCheckSubscriptionsHandler(req) {
+  let parsedBody = {};
+  if (req && req.body) {
+    try {
+      parsedBody = await req.json();
+    } catch {
+      parsedBody = {};
+    }
+  }
+
+  const headersObj =
+    req && req.headers && typeof req.headers.entries === 'function'
+      ? Object.fromEntries(req.headers.entries())
+      : {};
+
+  const mockReq = {
+    method: req?.method || 'POST',
+    body: parsedBody,
+    headers: headersObj,
   };
 
   let statusCode = 200;
-  let responseBody = null;
+  let responseBody = {};
 
-  const res = {
+  const mockRes = {
     status(code) {
       statusCode = code;
       return this;
@@ -21,6 +39,10 @@ export default async function netlifyScheduledHandler() {
     },
   };
 
-  await handler(req, res);
-  console.log('Scheduled checkSubscriptions result:', statusCode, responseBody);
+  await handler(mockReq, mockRes);
+
+  return new Response(JSON.stringify(responseBody), {
+    status: statusCode,
+    headers: { 'Content-Type': 'application/json' },
+  });
 }
