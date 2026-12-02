@@ -15,6 +15,16 @@
   to = "/.netlify/functions/mailer"
   status = 200
 
+  [[redirects]]
+  from = "/api/_handlers/send-subscription-receipt"
+  to = "/.netlify/functions/mailer"
+  status = 200
+
+  [[redirects]]
+  from = "/api/_handlers/sendVerification"
+  to = "/.netlify/functions/mailer"
+  status = 200
+
 [[redirects]]
   from = "/api/support"
   to = "/.netlify/functions/support"

@@ -111,7 +111,7 @@ export default async function handler(req, res) {
       return await handleSubscriptionReceipt(req, res);
     }
 
-    if (action === 'verification' || urlPath.includes('sendVerification') || body.verificationUrl) {
+    if (action === 'verification' || urlPath.includes('sendverification') || body.verificationUrl) {
       return await handleVerification(req, res);
     }
 
