@@ -30,7 +30,7 @@ interface BusinessHours {
   [day: string]: DaySchedule;
 }
 
-type ProfileSectionId = 'identity' | 'subscription' | 'business' | 'security';
+type ProfileSectionId = 'identity' | 'business' | 'subscription' | 'security';
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
@@ -56,15 +56,15 @@ const NAV_SECTIONS: {
     icon: ShieldAlert,
   },
   {
+    id: 'business',
+    label: 'Business Details & Branding',
+    icon: Building,
+  },
+  {
     id: 'subscription',
     label: 'Subscription Plan',
     subtitle: '3-Month Free Trial • 1 Year',
     icon: CreditCard,
-  },
-  {
-    id: 'business',
-    label: 'Business Details & Branding',
-    icon: Building,
   },
   {
     id: 'security',
@@ -780,7 +780,110 @@ export const ProfilePage: React.FC = () => {
               </div>
             )}
 
-            
+            {/* SECTION 2: Subscription & Plan Management with WiPay */}
+            {activeSection === 'subscription' && (
+              <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
+                  <div className="flex items-center gap-2">
+                    <CreditCard className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                    <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
+                      Subscription Plan 
+                    </h2>
+                  </div>
+                  <span className="text-xs font-bold uppercase tracking-wider bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 px-3 py-1 rounded-full border border-purple-200 dark:border-purple-800">
+                    Active: {profile.selectedPackage.toUpperCase()}
+                  </span>
+                </div>
+
+                {profile.subscriptionExpiresAt && (
+                  <div className="bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 p-3 rounded-lg text-xs text-purple-900 dark:text-purple-200 flex items-center justify-between">
+                    <span>
+                      Current period expires on:{' '}
+                      <strong>{new Date(profile.subscriptionExpiresAt).toLocaleDateString('en-US')}</strong>
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {Object.values(PLANS).map((pkg) => {
+                    const isSelected = targetPlan === pkg.id;
+                    const isCurrentActive = profile.selectedPackage === pkg.id;
+
+                    return (
+                      <div
+                        key={pkg.id}
+                        onClick={() => pkg.id !== 'starter' && setTargetPlan(pkg.id as PackageTier)}
+                        className={`p-4 rounded-xl border-2 transition-all relative ${
+                          isSelected
+                            ? 'border-purple-600 bg-purple-50/40 dark:bg-purple-950/40 shadow-sm'
+                            : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                        } ${pkg.id !== 'starter' ? 'cursor-pointer' : ''}`}
+                      >
+                        <div className="flex justify-between items-center mb-1">
+                          <h3 className="font-bold text-gray-900 dark:text-slate-100">{pkg.name}</h3>
+                          <span className="text-xs font-semibold text-purple-600 dark:text-purple-400">
+                            {pkg.price}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">{pkg.description}</p>
+
+                        {isCurrentActive && (
+                          <span className="inline-flex items-center text-xs font-semibold text-green-700 dark:text-green-300">
+                            <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-green-600" /> Current Plan
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {targetPlan !== 'starter' && (
+                  <div className="bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700 space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs font-semibold text-gray-700 dark:text-slate-300 uppercase">
+                        Pay / Renew {selectedPkgConfig.name} Plan (${numericPrice} USD for 1 year • 365 days)
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={updatingPlan}
+                      onClick={handleWiPayCheckout}
+                      className="w-full py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                    >
+                      <CreditCard className="w-4 h-4" />
+                      <span>
+                        {updatingPlan
+                          ? 'Redirecting to WiPay...'
+                          : `Pay with WiPay — ${selectedPkgConfig.name} ($${numericPrice} USD)`}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                {profile.selectedPackage !== 'starter' && (
+                  <div className="pt-2 border-t border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-medium text-gray-700 dark:text-slate-300">
+                        Want to switch back to the free plan?
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-slate-400">
+                        This will move your account to the Starter plan right away.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={updatingPlan}
+                      onClick={handleDowngradeToStarter}
+                      className="text-xs px-4 py-2 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Downgrade to Starter</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* SECTION 3: Business Details, Branding & Operating Hours */}
             {activeSection === 'business' && (
@@ -1050,110 +1153,7 @@ export const ProfilePage: React.FC = () => {
                 </button>
               </form>
             )}
-            {/* SECTION 2: Subscription & Plan Management with WiPay */}
-            {activeSection === 'subscription' && (
-              <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
-                  <div className="flex items-center gap-2">
-                    <CreditCard className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                    <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
-                      Subscription Plan 
-                    </h2>
-                  </div>
-                  <span className="text-xs font-bold uppercase tracking-wider bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 px-3 py-1 rounded-full border border-purple-200 dark:border-purple-800">
-                    Active: {profile.selectedPackage.toUpperCase()}
-                  </span>
-                </div>
 
-                {profile.subscriptionExpiresAt && (
-                  <div className="bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 p-3 rounded-lg text-xs text-purple-900 dark:text-purple-200 flex items-center justify-between">
-                    <span>
-                      Current period expires on:{' '}
-                      <strong>{new Date(profile.subscriptionExpiresAt).toLocaleDateString('en-US')}</strong>
-                    </span>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {Object.values(PLANS).map((pkg) => {
-                    const isSelected = targetPlan === pkg.id;
-                    const isCurrentActive = profile.selectedPackage === pkg.id;
-
-                    return (
-                      <div
-                        key={pkg.id}
-                        onClick={() => pkg.id !== 'starter' && setTargetPlan(pkg.id as PackageTier)}
-                        className={`p-4 rounded-xl border-2 transition-all relative ${
-                          isSelected
-                            ? 'border-purple-600 bg-purple-50/40 dark:bg-purple-950/40 shadow-sm'
-                            : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900'
-                        } ${pkg.id !== 'starter' ? 'cursor-pointer' : ''}`}
-                      >
-                        <div className="flex justify-between items-center mb-1">
-                          <h3 className="font-bold text-gray-900 dark:text-slate-100">{pkg.name}</h3>
-                          <span className="text-xs font-semibold text-purple-600 dark:text-purple-400">
-                            {pkg.price}
-                          </span>
-                        </div>
-                        <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">{pkg.description}</p>
-
-                        {isCurrentActive && (
-                          <span className="inline-flex items-center text-xs font-semibold text-green-700 dark:text-green-300">
-                            <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-green-600" /> Current Plan
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {targetPlan !== 'starter' && (
-                  <div className="bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700 space-y-3">
-                    <div className="flex justify-between items-center">
-                      <span className="text-xs font-semibold text-gray-700 dark:text-slate-300 uppercase">
-                        Pay / Renew {selectedPkgConfig.name} Plan (${numericPrice} USD for 1 year • 365 days)
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={updatingPlan}
-                      onClick={handleWiPayCheckout}
-                      className="w-full py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-                    >
-                      <CreditCard className="w-4 h-4" />
-                      <span>
-                        {updatingPlan
-                          ? 'Redirecting to WiPay...'
-                          : `Pay with WiPay — ${selectedPkgConfig.name} ($${numericPrice} USD)`}
-                      </span>
-                    </button>
-                  </div>
-                )}
-
-                {profile.selectedPackage !== 'starter' && (
-                  <div className="pt-2 border-t border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-medium text-gray-700 dark:text-slate-300">
-                        Want to switch back to the free plan?
-                      </p>
-                      <p className="text-xs text-gray-500 dark:text-slate-400">
-                        This will move your account to the Starter plan right away.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={updatingPlan}
-                      onClick={handleDowngradeToStarter}
-                      className="text-xs px-4 py-2 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 shrink-0 cursor-pointer"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      <span>Downgrade to Starter</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
             {/* SECTION 4: Change Password */}
             {activeSection === 'security' && (
               <form
