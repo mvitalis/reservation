@@ -1,48 +1,162 @@
-import handler from '../../../../api/checkSubscriptions.js';
+import { createClient } from '@supabase/supabase-js';
+import nodemailer from 'nodemailer';
 
 export const config = {
   schedule: '0 8 * * *',
 };
 
+function escapeHtml(text = '') {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function resolveRecipientEmail(supabase, biz) {
+  if (biz.notification_email) return biz.notification_email;
+  if (biz.owner_email) return biz.owner_email;
+
+  if (biz.owner_id) {
+    const { data, error } = await supabase.auth.admin.getUserById(biz.owner_id);
+    if (!error && data?.user?.email) {
+      return data.user.email;
+    }
+  }
+  return null;
+}
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 export default async function netlifyCheckSubscriptionsHandler(req) {
-  let parsedBody = {};
-  if (req && req.body) {
-    try {
-      parsedBody = await req.json();
-    } catch {
-      parsedBody = {};
+  if (process.env.CRON_SECRET) {
+    const authHeader = req?.headers?.get?.('authorization') || '';
+    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+      return jsonResponse({ error: 'Unauthorized' }, 401);
     }
   }
 
-  const headersObj =
-    req && req.headers && typeof req.headers.entries === 'function'
-      ? Object.fromEntries(req.headers.entries())
-      : {};
+  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  const mockReq = {
-    method: req?.method || 'POST',
-    body: parsedBody,
-    headers: headersObj,
-  };
+  if (!supabaseUrl || !serviceRoleKey) {
+    return jsonResponse(
+      { error: 'Missing Supabase URL or SUPABASE_SERVICE_ROLE_KEY in environment.' },
+      500
+    );
+  }
 
-  let statusCode = 200;
-  let responseBody = {};
+  const supabase = createClient(supabaseUrl, serviceRoleKey);
+  const now = new Date();
+  const inSevenDays = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
-  const mockRes = {
-    status(code) {
-      statusCode = code;
-      return this;
-    },
-    json(payload) {
-      responseBody = payload;
-      return payload;
-    },
-  };
+  try {
+    // 1. Downgrade expired subscriptions to the free 'starter' plan
+    const { data: expiredBusinesses, error: expiredErr } = await supabase
+      .from('businesses')
+      .select('id, name, owner_id')
+      .neq('package_tier', 'starter')
+      .not('subscription_expires_at', 'is', null)
+      .lte('subscription_expires_at', now.toISOString());
 
-  await handler(mockReq, mockRes);
+    if (expiredErr) throw expiredErr;
 
-  return new Response(JSON.stringify(responseBody), {
-    status: statusCode,
-    headers: { 'Content-Type': 'application/json' },
-  });
+    if (expiredBusinesses && expiredBusinesses.length > 0) {
+      const expiredIds = expiredBusinesses.map((b) => b.id);
+      const { error: downgradeErr } = await supabase
+        .from('businesses')
+        .update({
+          package_tier: 'starter',
+          plan: 'starter',
+          subscription_tier: 'starter',
+          subscription_expires_at: null,
+          renewal_reminder_sent: false,
+        })
+        .in('id', expiredIds);
+
+      if (downgradeErr) throw downgradeErr;
+    }
+
+    // 2. Send a reminder email 7 days before expiration
+    const { data: expiringSoon, error: expiringErr } = await supabase
+      .from('businesses')
+      .select('id, name, owner_id, notification_email, package_tier, subscription_expires_at')
+      .neq('package_tier', 'starter')
+      .eq('renewal_reminder_sent', false)
+      .gt('subscription_expires_at', now.toISOString())
+      .lte('subscription_expires_at', inSevenDays.toISOString());
+
+    if (expiringErr) throw expiringErr;
+
+    let remindedCount = 0;
+
+    if (expiringSoon && expiringSoon.length > 0) {
+      if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
+        throw new Error('Gmail credentials are not configured.');
+      }
+
+      const transporter = nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+          user: process.env.GMAIL_USER,
+          pass: process.env.GMAIL_APP_PASSWORD,
+        },
+      });
+
+      for (const biz of expiringSoon) {
+        const recipientEmail = await resolveRecipientEmail(supabase, biz);
+        if (!recipientEmail) {
+          console.warn(`No email found for business ${biz.id} (${biz.name})`);
+          continue;
+        }
+
+        const tierUpper = String(biz.package_tier || 'pro').toUpperCase();
+        const expireDateStr = new Date(biz.subscription_expires_at).toLocaleDateString('en-US', {
+          dateStyle: 'medium',
+        });
+
+        await transporter.sendMail({
+          from: `"Appoinment Manager Pro" <${process.env.GMAIL_USER}>`,
+          to: recipientEmail,
+          subject: `Your ${tierUpper} plan expires in 7 days`,
+          html: `
+            <div style="font-family: Arial, sans-serif; padding: 20px; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px;">
+              <h2 style="color: #7e22ce; margin-top: 0;">Hi ${escapeHtml(biz.name || 'there')},</h2>
+              <p>This is a reminder that your current <strong>${escapeHtml(tierUpper)}</strong> subscription or trial will expire on <strong>${escapeHtml(expireDateStr)}</strong>.</p>
+              <p>To keep your plan benefits active without interruption, log in to your account settings and renew for 1 year (365 days).</p>
+              <p style="font-size: 13px; color: #64748b;">If you choose not to renew, your account will automatically switch to the free Starter plan when the period ends.</p>
+            </div>
+          `,
+        });
+
+        const { error: reminderUpdateErr } = await supabase
+          .from('businesses')
+          .update({ renewal_reminder_sent: true })
+          .eq('id', biz.id);
+
+        if (reminderUpdateErr) throw reminderUpdateErr;
+        remindedCount += 1;
+      }
+    }
+
+    return jsonResponse(
+      {
+        success: true,
+        downgraded: expiredBusinesses?.length || 0,
+        reminded: remindedCount,
+      },
+      200
+    );
+  } catch (error) {
+    console.error('Subscription cron error:', error);
+    return jsonResponse(
+      { error: error.message || 'Subscription cron failed.' },
+      500
+    );
+  }
 }

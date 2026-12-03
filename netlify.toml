@@ -1,7 +1,6 @@
 [build]
-  base = "client/reservation-frontend/"
-  command = "npm run build"
-  publish = "dist"
+  command = "npm --prefix client/reservation-frontend run build"
+  publish = "client/reservation-frontend/dist"
 
 [functions]
   directory = "netlify/functions"
@@ -11,25 +10,14 @@
   schedule = "0 8 * * *"
 
 [[redirects]]
-  from = "/api/mailer"
-  to = "/.netlify/functions/mailer"
-  status = 200
-
-[[redirects]]
-  from = "/api/support"
-  to = "/.netlify/functions/support"
-  status = 200
-
-[[redirects]]
-  from = "/api/sendEmail"
-  to = "/.netlify/functions/sendEmail"
-  status = 200
-
-[[redirects]]
-  from = "/api/auth/request-password-reset.js"
+  from = "/api/auth/request-password-reset"
   to = "/.netlify/functions/auth-reset-password"
   status = 200
 
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/:splat"
+  status = 200
 
 [[redirects]]
   from = "/*"

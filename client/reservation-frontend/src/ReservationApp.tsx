@@ -164,14 +164,14 @@ export const PublicBookingView: React.FC<PublicBookingViewProps> = ({
       if (data.success) {
         setMessage({
           type: 'success',
-          text: 'Reservation successfully confirmed!',
+          text: 'Appoinment successfully confirmed!',
         });
         setFormData({ name: '', email: '', phone: '' });
         setSelectedSlot('');
       } else {
         const errorMsg = data.errors
           ? data.errors.map((e: any) => `${e.path}: ${e.msg}`).join(', ')
-          : data.error || 'Reservation failed.';
+          : data.error || 'Appoinment failed.';
         setMessage({ type: 'error', text: errorMsg });
       }
     } catch (err) {

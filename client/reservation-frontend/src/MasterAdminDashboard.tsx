@@ -290,7 +290,7 @@ export const MasterAdminDashboard: React.FC = () => {
       <nav className="w-full bg-purple-900 dark:bg-purple-950 text-white p-3 shadow-sm relative z-50">
         <div className="max-w-7xl mx-auto flex justify-between items-center gap-3 text-sm">
           <span className="font-bold tracking-wide whitespace-nowrap shrink-0">
-            Reservation Manager Pro
+            Appoinment Manager Pro
           </span>
 
           {/* Desktop Navigation (desde xl) */}

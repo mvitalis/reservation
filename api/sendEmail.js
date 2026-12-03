@@ -1,3 +1,4 @@
+console.log('>>> CARGANDO sendEmail.js');
 import nodemailer from 'nodemailer';
 
 function toCalendarUtcString(dateObj) {
@@ -99,7 +100,9 @@ function buildIcsContent({ title, description, location, organizerEmail, startDa
 }
 
 export default async function handler(req, res) {
+  console.log('>>> DEBUG req.method:', req.method);
   if (req.method !== 'POST') {
+    
     return res.status(405).json({ success: false, error: 'Method not allowed' });
   }
 
@@ -185,7 +188,7 @@ export default async function handler(req, res) {
       : '';
 
     const mailOptions = {
-      from: `"${businessName || 'Reservations'}" <${process.env.GMAIL_USER}>`,
+      from: `"${businessName || 'Appoinments'}" <${process.env.GMAIL_USER}>`,
       to: clientEmail,
       subject: `Booking Confirmed: ${serviceName}`,
       html: `

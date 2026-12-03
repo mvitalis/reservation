@@ -46,7 +46,7 @@ export default async function handler(req, res) {
       : '1 year from today';
 
     await transporter.sendMail({
-      from: `"Reservation Manager Pro" <${process.env.GMAIL_USER}>`,
+      from: `"Appoinment Manager Pro" <${process.env.GMAIL_USER}>`,
       to: String(toEmail).trim(),
       subject: `Subscription Confirmed: ${planName} (1 Year)`,
       html: `

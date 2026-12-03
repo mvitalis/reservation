@@ -101,7 +101,7 @@ export default async function handler(req, res) {
         });
 
         await transporter.sendMail({
-          from: `"Reservation Manager Pro" <${process.env.GMAIL_USER}>`,
+          from: `"Appoinment Manager Pro" <${process.env.GMAIL_USER}>`,
           to: recipientEmail,
           subject: `Your ${tierUpper} plan expires in 7 days`,
           html: `

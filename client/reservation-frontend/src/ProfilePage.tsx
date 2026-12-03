@@ -30,6 +30,8 @@ interface BusinessHours {
   [day: string]: DaySchedule;
 }
 
+type ProfileSectionId = 'identity' | 'subscription' | 'business' | 'security';
+
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
 const DEFAULT_HOURS: BusinessHours = {
@@ -41,6 +43,35 @@ const DEFAULT_HOURS: BusinessHours = {
   saturday: { open: '10:00', close: '15:00', closed: false },
   sunday: { open: '00:00', close: '00:00', closed: true },
 };
+
+const NAV_SECTIONS: {
+  id: ProfileSectionId;
+  label: string;
+  subtitle?: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  {
+    id: 'identity',
+    label: 'Login Identity',
+    icon: ShieldAlert,
+  },
+  {
+    id: 'subscription',
+    label: 'Subscription Plan',
+    subtitle: '3-Month Free Trial • 1 Year',
+    icon: CreditCard,
+  },
+  {
+    id: 'business',
+    label: 'Business Details & Branding',
+    icon: Building,
+  },
+  {
+    id: 'security',
+    label: 'Security & Password',
+    icon: KeyRound,
+  },
+];
 
 interface UserProfileData {
   businessId: string | null;
@@ -95,6 +126,7 @@ async function extractEdgeFunctionError(error: any, fallbackData: any): Promise<
 
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
+  const [activeSection, setActiveSection] = useState<ProfileSectionId>('identity');
   const [loading, setLoading] = useState<boolean>(true);
   const [savingProfile, setSavingProfile] = useState<boolean>(false);
   const [updatingPassword, setUpdatingPassword] = useState<boolean>(false);
@@ -135,6 +167,16 @@ export const ProfilePage: React.FC = () => {
     if (upgradeParam === 'pro' || upgradeParam === 'business') {
       setTargetPlan(upgradeParam);
     }
+
+    const sectionParam = params.get('section') as ProfileSectionId | null;
+    if (
+      sectionParam === 'identity' ||
+      sectionParam === 'subscription' ||
+      sectionParam === 'business' ||
+      sectionParam === 'security'
+    ) {
+      setActiveSection(sectionParam);
+    }
   }, []);
 
   useEffect(() => {
@@ -157,7 +199,9 @@ export const ProfilePage: React.FC = () => {
 
         let { data: business, error: bizError } = await supabase
           .from('businesses')
-          .select('id, name, phone, slug, notification_email, package_tier, subscription_expires_at, business_hours, logo_url, header_image_url, primary_color, public_theme')
+          .select(
+            'id, name, phone, slug, notification_email, package_tier, subscription_expires_at, business_hours, logo_url, header_image_url, primary_color, public_theme'
+          )
           .eq('owner_id', user.id)
           .maybeSingle();
 
@@ -168,7 +212,9 @@ export const ProfilePage: React.FC = () => {
         if (!business) {
           const { data: byIdBiz, error: byIdErr } = await supabase
             .from('businesses')
-            .select('id, name, phone, slug, notification_email, package_tier, subscription_expires_at, business_hours, logo_url, header_image_url, primary_color, public_theme')
+            .select(
+              'id, name, phone, slug, notification_email, package_tier, subscription_expires_at, business_hours, logo_url, header_image_url, primary_color, public_theme'
+            )
             .eq('id', user.id)
             .maybeSingle();
 
@@ -182,9 +228,14 @@ export const ProfilePage: React.FC = () => {
 
         if (!isMounted) return;
 
-        const userPackage = (business?.package_tier || user.user_metadata?.selected_package || 'starter') as PackageTier;
+        const userPackage = (business?.package_tier ||
+          user.user_metadata?.selected_package ||
+          'starter') as PackageTier;
         const resolvedName = business?.name || user.user_metadata?.business_name || '';
-        const resolvedSlug = business?.slug || (typeof user.user_metadata?.slug === 'string' ? user.user_metadata.slug : '') || '';
+        const resolvedSlug =
+          business?.slug ||
+          (typeof user.user_metadata?.slug === 'string' ? user.user_metadata.slug : '') ||
+          '';
 
         setOriginalBusinessName(resolvedName.trim());
         setProfile({
@@ -207,6 +258,7 @@ export const ProfilePage: React.FC = () => {
         const upgradeParam = params.get('upgrade');
         if (upgradeParam === 'pro' || upgradeParam === 'business') {
           setTargetPlan(upgradeParam);
+          setActiveSection('subscription');
         } else {
           setTargetPlan(userPackage === 'starter' ? 'pro' : userPackage);
         }
@@ -240,6 +292,7 @@ export const ProfilePage: React.FC = () => {
 
     if (!status && !transactionId && !orderId) return;
 
+    setActiveSection('subscription');
     window.history.replaceState({}, '', window.location.pathname);
 
     if (!status || status.toLowerCase() !== 'success') {
@@ -622,19 +675,23 @@ export const ProfilePage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-950 py-10 px-4 sm:px-6 text-slate-900 dark:text-slate-100 font-sans">
-      <div className="max-w-3xl mx-auto space-y-8">
+      <div className="max-w-5xl mx-auto space-y-6">
+        {/* Top Header Card */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded border border-purple-200 dark:border-purple-800">
                 Account Management
               </span>
               <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">Account & Settings</h1>
             </div>
-            <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">Manage your business information, page customization, operating hours, and security.</p>
+            <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
+              Manage your business information, page customization, operating hours, and security.
+            </p>
           </div>
         </div>
 
+        {/* Feedback Banner */}
         {message && (
           <div
             className={`p-4 rounded-xl flex items-center gap-3 text-sm font-medium ${
@@ -652,427 +709,506 @@ export const ProfilePage: React.FC = () => {
           </div>
         )}
 
-        {/* SECTION 1: Read-Only Account Identity */}
-        <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-4">
-          <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
-            <ShieldAlert className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-            <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">Login Identity</h2>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide mb-1">
-              Account Email / Username
-            </label>
-            <div className="relative">
-              <input
-                type="email"
-                value={profile.usernameEmail}
-                disabled
-                className="w-full p-3 pl-10 border border-gray-200 dark:border-slate-700 bg-gray-100 dark:bg-slate-900 text-gray-500 dark:text-slate-400 rounded-lg cursor-not-allowed select-none font-medium"
-              />
-              <Lock className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
-            </div>
-          </div>
-        </div>
-
-        {/* SECTION 2: Subscription & Plan Management with WiPay */}
-        <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-5">
-          <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-700">
-            <div className="flex items-center gap-2">
-              <CreditCard className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-              <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
-                Subscription Plan (3-Month Free Trial • 1 Year)
-              </h2>
-            </div>
-            <span className="text-xs font-bold uppercase tracking-wider bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 px-3 py-1 rounded-full border border-purple-200 dark:border-purple-800">
-              Active: {profile.selectedPackage.toUpperCase()}
-            </span>
-          </div>
-
-          {profile.subscriptionExpiresAt && (
-            <div className="bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 p-3 rounded-lg text-xs text-purple-900 dark:text-purple-200 flex items-center justify-between">
-              <span>Current period expires on: <strong>{new Date(profile.subscriptionExpiresAt).toLocaleDateString('en-US')}</strong></span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {Object.values(PLANS).map((pkg) => {
-              const isSelected = targetPlan === pkg.id;
-              const isCurrentActive = profile.selectedPackage === pkg.id;
+        {/* Two-Column Layout: Left Sidebar Menu + Active Section Content */}
+        <div className="grid grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)] gap-6 items-start">
+          <nav
+            aria-label="Profile settings sections"
+            className="bg-white dark:bg-slate-800 p-2.5 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 flex md:flex-col gap-1.5 overflow-x-auto"
+          >
+            {NAV_SECTIONS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeSection === item.id;
 
               return (
-                <div
-                  key={pkg.id}
-                  onClick={() => pkg.id !== 'starter' && setTargetPlan(pkg.id as PackageTier)}
-                  className={`p-4 rounded-xl border-2 transition-all relative ${
-                    isSelected
-                      ? 'border-purple-600 bg-purple-50/40 dark:bg-purple-950/40 shadow-sm'
-                      : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900'
-                  } ${pkg.id !== 'starter' ? 'cursor-pointer' : ''}`}
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setMessage(null);
+                    setActiveSection(item.id);
+                  }}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`w-full md:w-full shrink-0 md:shrink text-left px-3.5 py-2.5 rounded-lg transition-all flex items-start gap-3 cursor-pointer ${
+                    isActive
+                      ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 font-semibold shadow-2xs'
+                      : 'text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700/60 border border-transparent font-medium'
+                  }`}
                 >
-                  <div className="flex justify-between items-center mb-1">
-                    <h3 className="font-bold text-gray-900 dark:text-slate-100">{pkg.name}</h3>
-                    <span className="text-xs font-semibold text-purple-600 dark:text-purple-400">{pkg.price}</span>
+                  <Icon
+                    className={`w-4 h-4 mt-0.5 shrink-0 ${
+                      isActive
+                        ? 'text-purple-600 dark:text-purple-400'
+                        : 'text-gray-400 dark:text-slate-500'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm leading-snug">{item.label}</div>
+                    {item.subtitle && (
+                      <div className="text-[11px] font-normal text-gray-500 dark:text-slate-400 mt-0.5 leading-tight">
+                        {item.subtitle}
+                      </div>
+                    )}
                   </div>
-                  <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">{pkg.description}</p>
-
-                  {isCurrentActive && (
-                    <span className="inline-flex items-center text-xs font-semibold text-green-700 dark:text-green-300">
-                      <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-green-600" /> Current Plan
-                    </span>
-                  )}
-                </div>
+                </button>
               );
             })}
-          </div>
+          </nav>
 
-          {targetPlan !== 'starter' && (
-            <div className="bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700 space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-semibold text-gray-700 dark:text-slate-300 uppercase">
-                  Pay / Renew {selectedPkgConfig.name} Plan (${numericPrice} USD for 1 year • 365 days)
-                </span>
-              </div>
+          <div className="min-w-0">
+            {/* SECTION 1: Read-Only Account Identity */}
+            {activeSection === 'identity' && (
+              <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-4">
+                <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
+                  <ShieldAlert className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                  <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">Login Identity</h2>
+                </div>
 
-              <button
-                type="button"
-                disabled={updatingPlan}
-                onClick={handleWiPayCheckout}
-                className="w-full py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-              >
-                <CreditCard className="w-4 h-4" />
-                <span>
-                  {updatingPlan
-                    ? 'Redirecting to WiPay...'
-                    : `Pay with WiPay — ${selectedPkgConfig.name} ($${numericPrice} USD)`}
-                </span>
-              </button>
-            </div>
-          )}
-
-          {profile.selectedPackage !== 'starter' && (
-            <div className="pt-2 border-t border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-gray-700 dark:text-slate-300">Want to switch back to the free plan?</p>
-                <p className="text-xs text-gray-500 dark:text-slate-400">
-                  This will move your account to the Starter plan right away.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={updatingPlan}
-                onClick={handleDowngradeToStarter}
-                className="text-xs px-4 py-2 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 shrink-0 cursor-pointer"
-              >
-                <XCircle className="w-3.5 h-3.5" />
-                <span>Downgrade to Starter</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* SECTION 3: Business Details, Branding & Operating Hours */}
-        <form onSubmit={handleProfileSave} className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-6">
-          <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
-            <Building className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-            <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">Business Details & Branding</h2>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
-                Business Name
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  required
-                  value={profile.businessName}
-                  onChange={(e) => setProfile({ ...profile, businessName: e.target.value })}
-                  className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
-                  placeholder="e.g. Kimba Imperial Barbershop"
-                />
-                <Building className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
-              </div>
-            </div>
-
-            {profile.slug && (
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
-                  Booking Slug (Auto-updated on Business Name change)
-                </label>
-                <input
-                  type="text"
-                  value={profile.slug}
-                  disabled
-                  className="w-full p-3 border border-gray-200 dark:border-slate-700 bg-gray-100 dark:bg-slate-900 text-gray-500 dark:text-slate-400 rounded-lg cursor-not-allowed font-mono text-sm"
-                />
+                <div>
+                  <label className="block text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide mb-1">
+                    Account Email / Username
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="email"
+                      value={profile.usernameEmail}
+                      disabled
+                      className="w-full p-3 pl-10 border border-gray-200 dark:border-slate-700 bg-gray-100 dark:bg-slate-900 text-gray-500 dark:text-slate-400 rounded-lg cursor-not-allowed select-none font-medium"
+                    />
+                    <Lock className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
+                  </div>
+                </div>
               </div>
             )}
 
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
-                Public Phone Number
-              </label>
-              <div className="relative">
-                <input
-                  type="tel"
-                  value={profile.phone}
-                  onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
-                  className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
-                  placeholder="(868) 555-0199"
-                />
-                <Phone className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
-              </div>
-            </div>
+            
 
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
-                Notification Email
-              </label>
-              <div className="relative">
-                <input
-                  type="email"
-                  required
-                  value={profile.notificationEmail}
-                  onChange={(e) => setProfile({ ...profile, notificationEmail: e.target.value })}
-                  className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
-                  placeholder="alerts@yourdomain.com"
-                />
-                <Bell className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
-              </div>
-            </div>
-
-            {/* BRANDING */}
-            <div className="pt-4 border-t border-gray-100 dark:border-slate-700 space-y-4">
-              <div className="flex items-center gap-2 mb-1">
-                <Palette className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide">
-                  Public Page Custom Branding & Theme
-                </label>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
-                  Public Booking Page Theme Mode
-                </label>
-                <div className="grid grid-cols-3 gap-3">
-                  {[
-                    { id: 'light', label: '☀️ Light', desc: 'Light background' },
-                    { id: 'dark', label: '🌙 Dark', desc: 'Dark background' },
-                    { id: 'system', label: '💻 System', desc: 'Device preference' },
-                  ].map((themeOpt) => (
-                    <button
-                      key={themeOpt.id}
-                      type="button"
-                      onClick={() => setProfile({ ...profile, publicTheme: themeOpt.id as any })}
-                      className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
-                        profile.publicTheme === themeOpt.id
-                          ? 'border-purple-600 bg-purple-50 dark:bg-purple-950/60 text-purple-900 dark:text-purple-200 font-semibold shadow-sm'
-                          : 'border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <div className="text-xs font-bold">{themeOpt.label}</div>
-                      <div className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5">{themeOpt.desc}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
-                  Logo Image URL
-                </label>
-                <div className="relative">
-                  <input
-                    type="url"
-                    value={profile.logoUrl}
-                    onChange={(e) => setProfile({ ...profile, logoUrl: e.target.value })}
-                    className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
-                    placeholder="https://example.com/logo.png"
-                  />
-                  <Sparkles className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
+            {/* SECTION 3: Business Details, Branding & Operating Hours */}
+            {activeSection === 'business' && (
+              <form
+                onSubmit={handleProfileSave}
+                className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-6"
+              >
+                <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
+                  <Building className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                  <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
+                    Business Details & Branding
+                  </h2>
                 </div>
 
-                {profile.logoUrl.trim() && (
-                  <div className="mt-3 p-3 rounded-lg bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 flex items-center gap-4">
-                    <img
-                      src={profile.logoUrl.trim()}
-                      alt="Logo Preview"
-                      className="h-14 w-14 rounded-lg object-contain bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-1"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).style.display = 'none';
-                      }}
-                    />
-                    <div className="text-xs text-gray-500 dark:text-slate-400">
-                      <p className="font-semibold text-gray-700 dark:text-slate-200">Logo Preview</p>
-                      <p className="truncate max-w-xs">{profile.logoUrl.trim()}</p>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
+                      Business Name
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        required
+                        value={profile.businessName}
+                        onChange={(e) => setProfile({ ...profile, businessName: e.target.value })}
+                        className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
+                        placeholder="e.g. Kimba Imperial Barbershop"
+                      />
+                      <Building className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
                     </div>
                   </div>
-                )}
-              </div>
 
-              <div>
-                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
-                  Header Cover Image URL
-                </label>
-                <div className="relative">
-                  <input
-                    type="url"
-                    value={profile.headerImageUrl}
-                    onChange={(e) => setProfile({ ...profile, headerImageUrl: e.target.value })}
-                    className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
-                    placeholder="https://example.com/banner.jpg"
-                  />
-                  <Image className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
-                </div>
+                  {profile.slug && (
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
+                        Booking Slug (Auto-updated on Business Name change)
+                      </label>
+                      <input
+                        type="text"
+                        value={profile.slug}
+                        disabled
+                        className="w-full p-3 border border-gray-200 dark:border-slate-700 bg-gray-100 dark:bg-slate-900 text-gray-500 dark:text-slate-400 rounded-lg cursor-not-allowed font-mono text-sm"
+                      />
+                    </div>
+                  )}
 
-                {profile.headerImageUrl.trim() && (
-                  <div className="mt-3 rounded-lg overflow-hidden border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900">
-                    <img
-                      src={profile.headerImageUrl.trim()}
-                      alt="Header Cover Preview"
-                      className="w-full h-36 object-cover"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).style.display = 'none';
-                      }}
-                    />
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
+                      Public Phone Number
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="tel"
+                        value={profile.phone}
+                        onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
+                        className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
+                        placeholder="(868) 555-0199"
+                      />
+                      <Phone className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
+                    </div>
                   </div>
-                )}
-              </div>
 
-              <div>
-                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
-                  Primary Brand Accent Color
-                </label>
-                <div className="flex items-center space-x-3">
-                  <input
-                    type="color"
-                    value={profile.primaryColor}
-                    onChange={(e) => setProfile({ ...profile, primaryColor: e.target.value })}
-                    className="h-10 w-20 cursor-pointer rounded-lg border border-gray-300 dark:border-slate-600 p-1 bg-white dark:bg-slate-900"
-                  />
-                  <span className="text-gray-600 dark:text-slate-400 font-mono text-sm">{profile.primaryColor}</span>
-                </div>
-              </div>
-            </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
+                      Notification Email
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="email"
+                        required
+                        value={profile.notificationEmail}
+                        onChange={(e) => setProfile({ ...profile, notificationEmail: e.target.value })}
+                        className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
+                        placeholder="alerts@yourdomain.com"
+                      />
+                      <Bell className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
+                    </div>
+                  </div>
 
-            {/* Operating Hours */}
-            <div className="pt-4 border-t border-gray-100 dark:border-slate-700">
-              <div className="flex items-center gap-2 mb-2">
-                <Clock className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide">
-                  Business Operating Hours
-                </label>
-              </div>
+                  {/* BRANDING */}
+                  <div className="pt-4 border-t border-gray-100 dark:border-slate-700 space-y-4">
+                    <div className="flex items-center gap-2 mb-1">
+                      <Palette className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                      <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide">
+                        Public Page Custom Branding & Theme
+                      </label>
+                    </div>
 
-              <div className="space-y-3 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700">
-                {DAYS.map((day) => {
-                  const dayConfig = profile.businessHours[day] || { open: '09:00', close: '17:00', closed: false };
-
-                  return (
-                    <div
-                      key={day}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 gap-2 sm:gap-0"
-                    >
-                      <span className="capitalize font-semibold text-sm text-gray-700 dark:text-slate-300 w-28">
-                        {day}
-                      </span>
-
-                      <div className="flex items-center space-x-4">
-                        <label className="flex items-center space-x-2 text-xs font-medium text-gray-600 dark:text-slate-400 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={dayConfig.closed}
-                            onChange={() => handleToggleClosed(day)}
-                            className="rounded text-purple-600 focus:ring-purple-500 w-4 h-4"
-                          />
-                          <span>Closed</span>
-                        </label>
-
-                        {!dayConfig.closed && (
-                          <div className="flex items-center space-x-2 text-xs">
-                            <input
-                              type="time"
-                              value={dayConfig.open}
-                              onChange={(e) => handleTimeChange(day, 'open', e.target.value)}
-                              className="p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg text-gray-800 dark:text-slate-100 font-medium focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900"
-                            />
-                            <span className="text-gray-400 font-medium">to</span>
-                            <input
-                              type="time"
-                              value={dayConfig.close}
-                              onChange={(e) => handleTimeChange(day, 'close', e.target.value)}
-                              className="p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg text-gray-800 dark:text-slate-100 font-medium focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900"
-                            />
-                          </div>
-                        )}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                        Public Booking Page Theme Mode
+                      </label>
+                      <div className="grid grid-cols-3 gap-3">
+                        {[
+                          { id: 'light', label: '☀️ Light', desc: 'Light background' },
+                          { id: 'dark', label: '🌙 Dark', desc: 'Dark background' },
+                          { id: 'system', label: '💻 System', desc: 'Device preference' },
+                        ].map((themeOpt) => (
+                          <button
+                            key={themeOpt.id}
+                            type="button"
+                            onClick={() => setProfile({ ...profile, publicTheme: themeOpt.id as any })}
+                            className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
+                              profile.publicTheme === themeOpt.id
+                                ? 'border-purple-600 bg-purple-50 dark:bg-purple-950/60 text-purple-900 dark:text-purple-200 font-semibold shadow-sm'
+                                : 'border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <div className="text-xs font-bold">{themeOpt.label}</div>
+                            <div className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5">
+                              {themeOpt.desc}
+                            </div>
+                          </button>
+                        ))}
                       </div>
                     </div>
-                  );
-                })}
+
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                        Logo Image URL
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="url"
+                          value={profile.logoUrl}
+                          onChange={(e) => setProfile({ ...profile, logoUrl: e.target.value })}
+                          className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
+                          placeholder="https://example.com/logo.png"
+                        />
+                        <Sparkles className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
+                      </div>
+
+                      {profile.logoUrl.trim() && (
+                        <div className="mt-3 p-3 rounded-lg bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 flex items-center gap-4">
+                          <img
+                            src={profile.logoUrl.trim()}
+                            alt="Logo Preview"
+                            className="h-14 w-14 rounded-lg object-contain bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-1"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLImageElement).style.display = 'none';
+                            }}
+                          />
+                          <div className="text-xs text-gray-500 dark:text-slate-400">
+                            <p className="font-semibold text-gray-700 dark:text-slate-200">Logo Preview</p>
+                            <p className="truncate max-w-xs">{profile.logoUrl.trim()}</p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                        Header Cover Image URL
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="url"
+                          value={profile.headerImageUrl}
+                          onChange={(e) => setProfile({ ...profile, headerImageUrl: e.target.value })}
+                          className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
+                          placeholder="https://example.com/banner.jpg"
+                        />
+                        <Image className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
+                      </div>
+
+                      {profile.headerImageUrl.trim() && (
+                        <div className="mt-3 rounded-lg overflow-hidden border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900">
+                          <img
+                            src={profile.headerImageUrl.trim()}
+                            alt="Header Cover Preview"
+                            className="w-full h-36 object-cover"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLImageElement).style.display = 'none';
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                        Primary Brand Accent Color
+                      </label>
+                      <div className="flex items-center space-x-3">
+                        <input
+                          type="color"
+                          value={profile.primaryColor}
+                          onChange={(e) => setProfile({ ...profile, primaryColor: e.target.value })}
+                          className="h-10 w-20 cursor-pointer rounded-lg border border-gray-300 dark:border-slate-600 p-1 bg-white dark:bg-slate-900"
+                        />
+                        <span className="text-gray-600 dark:text-slate-400 font-mono text-sm">
+                          {profile.primaryColor}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Operating Hours */}
+                  <div className="pt-4 border-t border-gray-100 dark:border-slate-700">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Clock className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                      <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide">
+                        Business Operating Hours
+                      </label>
+                    </div>
+
+                    <div className="space-y-3 bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700">
+                      {DAYS.map((day) => {
+                        const dayConfig = profile.businessHours[day] || {
+                          open: '09:00',
+                          close: '17:00',
+                          closed: false,
+                        };
+
+                        return (
+                          <div
+                            key={day}
+                            className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 gap-2 sm:gap-0"
+                          >
+                            <span className="capitalize font-semibold text-sm text-gray-700 dark:text-slate-300 w-28">
+                              {day}
+                            </span>
+
+                            <div className="flex items-center space-x-4">
+                              <label className="flex items-center space-x-2 text-xs font-medium text-gray-600 dark:text-slate-400 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={dayConfig.closed}
+                                  onChange={() => handleToggleClosed(day)}
+                                  className="rounded text-purple-600 focus:ring-purple-500 w-4 h-4"
+                                />
+                                <span>Closed</span>
+                              </label>
+
+                              {!dayConfig.closed && (
+                                <div className="flex items-center space-x-2 text-xs">
+                                  <input
+                                    type="time"
+                                    value={dayConfig.open}
+                                    onChange={(e) => handleTimeChange(day, 'open', e.target.value)}
+                                    className="p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg text-gray-800 dark:text-slate-100 font-medium focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900"
+                                  />
+                                  <span className="text-gray-400 font-medium">to</span>
+                                  <input
+                                    type="time"
+                                    value={dayConfig.close}
+                                    onChange={(e) => handleTimeChange(day, 'close', e.target.value)}
+                                    className="p-1.5 border border-gray-300 dark:border-slate-600 rounded-lg text-gray-800 dark:text-slate-100 font-medium focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="w-full sm:w-auto px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{savingProfile ? 'Saving Changes...' : 'Save Profile Changes'}</span>
+                </button>
+              </form>
+            )}
+            {/* SECTION 2: Subscription & Plan Management with WiPay */}
+            {activeSection === 'subscription' && (
+              <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
+                  <div className="flex items-center gap-2">
+                    <CreditCard className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                    <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
+                      Subscription Plan 
+                    </h2>
+                  </div>
+                  <span className="text-xs font-bold uppercase tracking-wider bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 px-3 py-1 rounded-full border border-purple-200 dark:border-purple-800">
+                    Active: {profile.selectedPackage.toUpperCase()}
+                  </span>
+                </div>
+
+                {profile.subscriptionExpiresAt && (
+                  <div className="bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 p-3 rounded-lg text-xs text-purple-900 dark:text-purple-200 flex items-center justify-between">
+                    <span>
+                      Current period expires on:{' '}
+                      <strong>{new Date(profile.subscriptionExpiresAt).toLocaleDateString('en-US')}</strong>
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {Object.values(PLANS).map((pkg) => {
+                    const isSelected = targetPlan === pkg.id;
+                    const isCurrentActive = profile.selectedPackage === pkg.id;
+
+                    return (
+                      <div
+                        key={pkg.id}
+                        onClick={() => pkg.id !== 'starter' && setTargetPlan(pkg.id as PackageTier)}
+                        className={`p-4 rounded-xl border-2 transition-all relative ${
+                          isSelected
+                            ? 'border-purple-600 bg-purple-50/40 dark:bg-purple-950/40 shadow-sm'
+                            : 'border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                        } ${pkg.id !== 'starter' ? 'cursor-pointer' : ''}`}
+                      >
+                        <div className="flex justify-between items-center mb-1">
+                          <h3 className="font-bold text-gray-900 dark:text-slate-100">{pkg.name}</h3>
+                          <span className="text-xs font-semibold text-purple-600 dark:text-purple-400">
+                            {pkg.price}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">{pkg.description}</p>
+
+                        {isCurrentActive && (
+                          <span className="inline-flex items-center text-xs font-semibold text-green-700 dark:text-green-300">
+                            <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-green-600" /> Current Plan
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {targetPlan !== 'starter' && (
+                  <div className="bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700 space-y-3">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs font-semibold text-gray-700 dark:text-slate-300 uppercase">
+                        Pay / Renew {selectedPkgConfig.name} Plan (${numericPrice} USD for 1 year • 365 days)
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={updatingPlan}
+                      onClick={handleWiPayCheckout}
+                      className="w-full py-3 px-4 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                    >
+                      <CreditCard className="w-4 h-4" />
+                      <span>
+                        {updatingPlan
+                          ? 'Redirecting to WiPay...'
+                          : `Pay with WiPay — ${selectedPkgConfig.name} ($${numericPrice} USD)`}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                {profile.selectedPackage !== 'starter' && (
+                  <div className="pt-2 border-t border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-medium text-gray-700 dark:text-slate-300">
+                        Want to switch back to the free plan?
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-slate-400">
+                        This will move your account to the Starter plan right away.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={updatingPlan}
+                      onClick={handleDowngradeToStarter}
+                      className="text-xs px-4 py-2 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Downgrade to Starter</span>
+                    </button>
+                  </div>
+                )}
               </div>
-            </div>
+            )}
+            {/* SECTION 4: Change Password */}
+            {activeSection === 'security' && (
+              <form
+                onSubmit={handlePasswordUpdate}
+                className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-6"
+              >
+                <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
+                  <KeyRound className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                  <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">Security & Password</h2>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
+                      New Password
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={passwords.newPassword}
+                      onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })}
+                      className="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
+                      placeholder="••••••••"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
+                      Confirm New Password
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={passwords.confirmPassword}
+                      onChange={(e) => setPasswords({ ...passwords, confirmPassword: e.target.value })}
+                      className="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
+                      placeholder="••••••••"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={updatingPassword || !passwords.newPassword}
+                  className="w-full sm:w-auto px-6 py-3 bg-purple-700 hover:bg-purple-800 text-white font-semibold rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                >
+                  <Lock className="w-4 h-4" />
+                  <span>{updatingPassword ? 'Updating Password...' : 'Update Password'}</span>
+                </button>
+              </form>
+            )}
           </div>
-
-          <button
-            type="submit"
-            disabled={savingProfile}
-            className="w-full sm:w-auto px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-          >
-            <Save className="w-4 h-4" />
-            <span>{savingProfile ? 'Saving Changes...' : 'Save Profile Changes'}</span>
-          </button>
-        </form>
-
-        {/* SECTION 4: Change Password */}
-        <form onSubmit={handlePasswordUpdate} className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-6">
-          <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
-            <KeyRound className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-            <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">Security & Password</h2>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
-                New Password
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={passwords.newPassword}
-                onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })}
-                className="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
-                placeholder="••••••••"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide mb-1">
-                Confirm New Password
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={passwords.confirmPassword}
-                onChange={(e) => setPasswords({ ...passwords, confirmPassword: e.target.value })}
-                className="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
-                placeholder="••••••••"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={updatingPassword || !passwords.newPassword}
-            className="w-full sm:w-auto px-6 py-3 bg-purple-700 hover:bg-purple-800 text-white font-semibold rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
-          >
-            <Lock className="w-4 h-4" />
-            <span>{updatingPassword ? 'Updating Password...' : 'Update Password'}</span>
-          </button>
-        </form>
+        </div>
       </div>
     </div>
   );

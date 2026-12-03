@@ -44,7 +44,7 @@ async function handleSubscriptionReceipt(req, res) {
     : '1 year from today';
 
   await transporter.sendMail({
-    from: `"Reservation Manager Pro" <${process.env.GMAIL_USER}>`,
+    from: `"Appoinment Manager Pro" <${process.env.GMAIL_USER}>`,
     to: String(toEmail).trim(),
     subject: `Subscription Confirmed: ${planName} (1 Year)`,
     html: `
@@ -81,7 +81,7 @@ async function handleVerification(req, res) {
   const transporter = getTransporter();
 
   await transporter.sendMail({
-    from: `"Reservation Manager Pro" <${process.env.GMAIL_USER}>`,
+    from: `"Appoinment Manager Pro" <${process.env.GMAIL_USER}>`,
     to: String(targetEmail).trim(),
     subject: 'Verify your account',
     html: `

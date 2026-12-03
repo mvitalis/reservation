@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prueba POST /api/sendEmail</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      margin: 0;
+      padding: 2rem;
+    }
+    .card {
+      max-width: 640px;
+      margin: 0 auto;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 1.5rem;
+    }
+    h1 {
+      font-size: 1.25rem;
+      margin-top: 0;
+    }
+    .field {
+      margin-bottom: 0.9rem;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      margin-bottom: 0.3rem;
+      color: #cbd5e1;
+    }
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 0.55rem 0.7rem;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 0.95rem;
+    }
+    button {
+      margin-top: 0.5rem;
+      padding: 0.65rem 1.2rem;
+      border: 0;
+      border-radius: 6px;
+      background: #7e22ce;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #6b21a8;
+    }
+    pre {
+      margin-top: 1.2rem;
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 1rem;
+      overflow-x: auto;
+      font-size: 0.85rem;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Probar endpoint POST <code>/api/sendEmail</code></h1>
+
+    <form id="testForm">
+      <div class="field">
+        <label for="clientName">clientName</label>
+        <input id="clientName" name="clientName" value="Test Client" required />
+      </div>
+
+      <div class="field">
+        <label for="clientEmail">clientEmail</label>
+        <input id="clientEmail" name="clientEmail" type="email" value="tu-correo@ejemplo.com" required />
+      </div>
+
+      <div class="field">
+        <label for="serviceName">serviceName</label>
+        <input id="serviceName" name="serviceName" value="Haircut" required />
+      </div>
+
+      <div class="field">
+        <label for="businessName">businessName</label>
+        <input id="businessName" name="businessName" value="Kimba Imperial" />
+      </div>
+
+      <div class="field">
+        <label for="bookingDate">bookingDate</label>
+        <input id="bookingDate" name="bookingDate" value="2026-12-10" />
+      </div>
+
+      <div class="field">
+        <label for="bookingTime">bookingTime</label>
+        <input id="bookingTime" name="bookingTime" value="10:00 AM" />
+      </div>
+
+      <div class="field">
+        <label for="location">location</label>
+        <input id="location" name="location" value="Couva, Trinidad" />
+      </div>
+
+      <button type="submit">Enviar POST a /api/sendEmail</button>
+    </form>
+
+    <pre id="output">Esperando prueba...</pre>
+  </div>
+
+  <script>
+    const form = document.getElementById('testForm');
+    const output = document.getElementById('output');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      output.textContent = 'Enviando petición POST a /api/sendEmail...';
+
+      const payload = {
+        clientName: document.getElementById('clientName').value.trim(),
+        clientEmail: document.getElementById('clientEmail').value.trim(),
+        serviceName: document.getElementById('serviceName').value.trim(),
+        businessName: document.getElementById('businessName').value.trim(),
+        bookingDate: document.getElementById('bookingDate').value.trim(),
+        bookingTime: document.getElementById('bookingTime').value.trim(),
+        location: document.getElementById('location').value.trim(),
+        durationMinutes: 60,
+      };
+
+      try {
+        const res = await fetch('/api/sendEmail', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+
+        const rawText = await res.text();
+        let formattedBody = rawText;
+
+        try {
+          formattedBody = JSON.stringify(JSON.parse(rawText), null, 2);
+        } catch {
+          // Si la respuesta no es JSON válido (por ejemplo texto plano), se muestra tal cual
+        }
+
+        output.textContent = `HTTP Status: ${res.status} (${res.statusText})\n\n${formattedBody}`;
+      } catch (err) {
+        output.textContent = `Error de red / fetch:\n${err.message}`;
+      }
+    });
+  </script>
+</body>
+</html>
