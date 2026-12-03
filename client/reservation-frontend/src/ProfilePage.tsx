@@ -63,7 +63,6 @@ const NAV_SECTIONS: {
   {
     id: 'subscription',
     label: 'Subscription Plan',
-    subtitle: '3-Month Free Trial • 1 Year',
     icon: CreditCard,
   },
   {
