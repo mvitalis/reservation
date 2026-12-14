@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, CalendarCheck } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { PLANS, type PlanId as PackageTier } from './plans';
 
@@ -318,8 +319,27 @@ export const ClientLogin: React.FC = () => {
   return (
     <div className="light-theme w-full min-h-screen overflow-x-hidden bg-slate-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 text-slate-900">
       <div className="sm:mx-auto sm:w-full sm:max-w-3xl">
+        <div className="flex items-center justify-between mb-6">
+          <Link
+            to="https://appointmentprott.netlify.app/"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-purple-700 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Main Site</span>
+          </Link>
+
+          <Link to="/" className="inline-flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shadow-xs">
+              <CalendarCheck className="w-5 h-5" />
+            </span>
+            <span className="text-lg font-extrabold tracking-tight text-slate-900">
+              Appointment Pro
+            </span>
+          </Link>
+        </div>
+
         <h2 className="text-center text-3xl font-extrabold text-slate-900">
-          {isSignUp ? 'Create your business account' : 'Sign in to your account'}
+          {isSignUp ? 'Create your Appointment Pro account' : 'Sign in to Appointment Pro'}
         </h2>
         <p className="mt-2 text-center text-sm text-slate-600">
           {isSignUp ? 'Already have an account? ' : "Don't have an account yet? "}
