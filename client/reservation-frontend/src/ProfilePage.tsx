@@ -16,8 +16,10 @@ import {
   KeyRound,
   Clock,
   Palette,
-  Image,
-  Sparkles,
+  Image as ImageIcon,
+  Upload,
+  Trash2,
+  Loader2,
 } from 'lucide-react';
 
 interface DaySchedule {
@@ -33,6 +35,10 @@ interface BusinessHours {
 type ProfileSectionId = 'identity' | 'business' | 'subscription' | 'security';
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+const BRANDING_BUCKET = 'business-branding';
+const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'];
 
 const DEFAULT_HOURS: BusinessHours = {
   monday: { open: '09:00', close: '17:00', closed: false },
@@ -123,6 +129,37 @@ async function extractEdgeFunctionError(error: any, fallbackData: any): Promise<
   return error?.message || 'Unexpected error while communicating with the server.';
 }
 
+async function uploadBusinessAsset(
+  file: File,
+  userId: string,
+  kind: 'logo' | 'header'
+): Promise<string> {
+  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+    throw new Error('Please upload a valid JPG, PNG, WebP, or SVG image.');
+  }
+
+  if (file.size > MAX_IMAGE_SIZE_BYTES) {
+    throw new Error('Image size must be 2 MB or smaller.');
+  }
+
+  const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
+  const filePath = `${userId}/${kind}-${Date.now()}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(BRANDING_BUCKET)
+    .upload(filePath, file, {
+      cacheControl: '3600',
+      upsert: true,
+    });
+
+  if (uploadError) {
+    throw new Error(uploadError.message);
+  }
+
+  const { data } = supabase.storage.from(BRANDING_BUCKET).getPublicUrl(filePath);
+  return data.publicUrl;
+}
+
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
   const [activeSection, setActiveSection] = useState<ProfileSectionId>('identity');
@@ -130,6 +167,8 @@ export const ProfilePage: React.FC = () => {
   const [savingProfile, setSavingProfile] = useState<boolean>(false);
   const [updatingPassword, setUpdatingPassword] = useState<boolean>(false);
   const [updatingPlan, setUpdatingPlan] = useState<boolean>(false);
+  const [uploadingLogo, setUploadingLogo] = useState<boolean>(false);
+  const [uploadingHeader, setUploadingHeader] = useState<boolean>(false);
 
   const [targetPlan, setTargetPlan] = useState<PackageTier>('pro');
   const [originalBusinessName, setOriginalBusinessName] = useState<string>('');
@@ -186,7 +225,10 @@ export const ProfilePage: React.FC = () => {
       setMessage(null);
 
       try {
-        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        const {
+          data: { user },
+          error: authError,
+        } = await supabase.auth.getUser();
 
         if (authError || !user) {
           if (isMounted) {
@@ -306,7 +348,9 @@ export const ProfilePage: React.FC = () => {
     setMessage(null);
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (!session?.access_token) {
         throw new Error('Session expired. Please sign in again to confirm your payment.');
       }
@@ -348,7 +392,7 @@ export const ProfilePage: React.FC = () => {
         subscriptionExpiresAt: nextExpiresAt,
       }));
 
-      const recipientEmail = profile.notificationEmail || profile.usernameEmail;
+      const recipientEmail = profile.usernameEmail || profile.notificationEmail;
       const paidPlanConfig = PLANS[activatedTier] || PLANS[targetPlan] || PLANS.pro;
       const parsedPlanAmount = parseFloat(paidPlanConfig.price.replace(/[^0-9.]/g, ''));
       const fallbackAmount =
@@ -411,7 +455,9 @@ export const ProfilePage: React.FC = () => {
     setMessage(null);
 
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (!session?.access_token) {
         throw new Error('No active session found. Please sign in again.');
       }
@@ -443,6 +489,85 @@ export const ProfilePage: React.FC = () => {
         text: err?.message || 'Error redirecting to WiPay.',
       });
       setUpdatingPlan(false);
+    }
+  };
+
+  const handleImageFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    kind: 'logo' | 'header'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const setUploading = kind === 'logo' ? setUploadingLogo : setUploadingHeader;
+    const stateField = kind === 'logo' ? 'logoUrl' : 'headerImageUrl';
+    const dbColumn = kind === 'logo' ? 'logo_url' : 'header_image_url';
+
+    setUploading(true);
+    setMessage(null);
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        throw new Error('No active session. Please sign in again.');
+      }
+
+      const publicUrl = await uploadBusinessAsset(file, user.id, kind);
+
+      setProfile((prev) => ({
+        ...prev,
+        [stateField]: publicUrl,
+      }));
+
+      if (profile.businessId) {
+        const { error: updateErr } = await supabase
+          .from('businesses')
+          .update({ [dbColumn]: publicUrl })
+          .eq('id', profile.businessId);
+
+        if (updateErr) throw updateErr;
+      }
+
+      setMessage({
+        type: 'success',
+        text:
+          kind === 'logo'
+            ? 'Business logo uploaded successfully!'
+            : 'Header cover image uploaded successfully!',
+      });
+    } catch (err: any) {
+      console.error(`Error uploading ${kind} image:`, err);
+      setMessage({
+        type: 'error',
+        text: err?.message || 'Failed to upload image.',
+      });
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleClearImage = async (kind: 'logo' | 'header') => {
+    const stateField = kind === 'logo' ? 'logoUrl' : 'headerImageUrl';
+    const dbColumn = kind === 'logo' ? 'logo_url' : 'header_image_url';
+
+    setProfile((prev) => ({
+      ...prev,
+      [stateField]: '',
+    }));
+
+    if (profile.businessId) {
+      try {
+        const { error } = await supabase
+          .from('businesses')
+          .update({ [dbColumn]: null })
+          .eq('id', profile.businessId);
+        if (error) throw error;
+      } catch (err: any) {
+        console.error(`Error clearing ${kind} image:`, err);
+      }
     }
   };
 
@@ -478,7 +603,9 @@ export const ProfilePage: React.FC = () => {
     setMessage(null);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (!user) throw new Error('No active session.');
 
       const trimmedName = profile.businessName.trim();
@@ -520,9 +647,7 @@ export const ProfilePage: React.FC = () => {
 
         if (existingByOwner) {
           const slugForExisting =
-            nameChanged || !existingByOwner.slug
-              ? nextSlug
-              : existingByOwner.slug;
+            nameChanged || !existingByOwner.slug ? nextSlug : existingByOwner.slug;
 
           const { error: updateOwnerErr } = await supabase
             .from('businesses')
@@ -591,7 +716,9 @@ export const ProfilePage: React.FC = () => {
     setMessage(null);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (!user) throw new Error('No active user session.');
 
       const matchColumn = profile.businessId ? 'id' : 'owner_id';
@@ -682,7 +809,9 @@ export const ProfilePage: React.FC = () => {
               <span className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded border border-purple-200 dark:border-purple-800">
                 Account Management
               </span>
-              <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">Account & Settings</h1>
+              <h1 className="text-2xl font-bold text-gray-900 dark:text-slate-100">
+                Account &amp; Settings
+              </h1>
             </div>
             <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
               Manage your business information, page customization, operating hours, and security.
@@ -759,7 +888,9 @@ export const ProfilePage: React.FC = () => {
               <div className="bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-xl shadow-md border border-gray-100 dark:border-slate-700 space-y-4">
                 <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
                   <ShieldAlert className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                  <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">Login Identity</h2>
+                  <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
+                    Login Identity
+                  </h2>
                 </div>
 
                 <div>
@@ -786,7 +917,7 @@ export const ProfilePage: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <CreditCard className="w-5 h-5 text-purple-600 dark:text-purple-400" />
                     <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
-                      Subscription Plan 
+                      Subscription Plan
                     </h2>
                   </div>
                   <span className="text-xs font-bold uppercase tracking-wider bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 px-3 py-1 rounded-full border border-purple-200 dark:border-purple-800">
@@ -798,7 +929,9 @@ export const ProfilePage: React.FC = () => {
                   <div className="bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 p-3 rounded-lg text-xs text-purple-900 dark:text-purple-200 flex items-center justify-between">
                     <span>
                       Current period expires on:{' '}
-                      <strong>{new Date(profile.subscriptionExpiresAt).toLocaleDateString('en-US')}</strong>
+                      <strong>
+                        {new Date(profile.subscriptionExpiresAt).toLocaleDateString('en-US')}
+                      </strong>
                     </span>
                   </div>
                 )}
@@ -824,7 +957,9 @@ export const ProfilePage: React.FC = () => {
                             {pkg.price}
                           </span>
                         </div>
-                        <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">{pkg.description}</p>
+                        <p className="text-xs text-gray-500 dark:text-slate-400 mb-3">
+                          {pkg.description}
+                        </p>
 
                         {isCurrentActive && (
                           <span className="inline-flex items-center text-xs font-semibold text-green-700 dark:text-green-300">
@@ -840,7 +975,8 @@ export const ProfilePage: React.FC = () => {
                   <div className="bg-gray-50 dark:bg-slate-900 p-4 rounded-xl border border-gray-200 dark:border-slate-700 space-y-3">
                     <div className="flex justify-between items-center">
                       <span className="text-xs font-semibold text-gray-700 dark:text-slate-300 uppercase">
-                        Pay / Renew {selectedPkgConfig.name} Plan (${numericPrice} USD for 1 year • 365 days)
+                        Pay / Renew {selectedPkgConfig.name} Plan (${numericPrice} USD for 1 year •
+                        365 days)
                       </span>
                     </div>
 
@@ -893,7 +1029,7 @@ export const ProfilePage: React.FC = () => {
                 <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
                   <Building className="w-5 h-5 text-purple-600 dark:text-purple-400" />
                   <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
-                    Business Details & Branding
+                    Business Details &amp; Branding
                   </h2>
                 </div>
 
@@ -954,7 +1090,9 @@ export const ProfilePage: React.FC = () => {
                         type="email"
                         required
                         value={profile.notificationEmail}
-                        onChange={(e) => setProfile({ ...profile, notificationEmail: e.target.value })}
+                        onChange={(e) =>
+                          setProfile({ ...profile, notificationEmail: e.target.value })
+                        }
                         className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
                         placeholder="alerts@yourdomain.com"
                       />
@@ -963,11 +1101,11 @@ export const ProfilePage: React.FC = () => {
                   </div>
 
                   {/* BRANDING */}
-                  <div className="pt-4 border-t border-gray-100 dark:border-slate-700 space-y-4">
+                  <div className="pt-4 border-t border-gray-100 dark:border-slate-700 space-y-5">
                     <div className="flex items-center gap-2 mb-1">
                       <Palette className="w-4 h-4 text-purple-600 dark:text-purple-400" />
                       <label className="block text-xs font-semibold text-gray-600 dark:text-slate-400 uppercase tracking-wide">
-                        Public Page Custom Branding & Theme
+                        Public Page Custom Branding &amp; Theme
                       </label>
                     </div>
 
@@ -984,7 +1122,9 @@ export const ProfilePage: React.FC = () => {
                           <button
                             key={themeOpt.id}
                             type="button"
-                            onClick={() => setProfile({ ...profile, publicTheme: themeOpt.id as any })}
+                            onClick={() =>
+                              setProfile({ ...profile, publicTheme: themeOpt.id as any })
+                            }
                             className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
                               profile.publicTheme === themeOpt.id
                                 ? 'border-purple-600 bg-purple-50 dark:bg-purple-950/60 text-purple-900 dark:text-purple-200 font-semibold shadow-sm'
@@ -1000,66 +1140,129 @@ export const ProfilePage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
-                        Logo Image URL
+                    {/* Business Logo Upload */}
+                    <div className="space-y-2">
+                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400">
+                        Business Logo Image
                       </label>
-                      <div className="relative">
-                        <input
-                          type="url"
-                          value={profile.logoUrl}
-                          onChange={(e) => setProfile({ ...profile, logoUrl: e.target.value })}
-                          className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
-                          placeholder="https://example.com/logo.png"
-                        />
-                        <Sparkles className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
-                      </div>
+                      <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                        Upload a square logo (PNG, JPG, WebP, or SVG • max 2 MB). Saved to{' '}
+                        <code className="font-mono">logo_url</code>.
+                      </p>
 
-                      {profile.logoUrl.trim() && (
-                        <div className="mt-3 p-3 rounded-lg bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 flex items-center gap-4">
-                          <img
-                            src={profile.logoUrl.trim()}
-                            alt="Logo Preview"
-                            className="h-14 w-14 rounded-lg object-contain bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-1"
-                            onError={(e) => {
-                              (e.currentTarget as HTMLImageElement).style.display = 'none';
-                            }}
-                          />
-                          <div className="text-xs text-gray-500 dark:text-slate-400">
-                            <p className="font-semibold text-gray-700 dark:text-slate-200">Logo Preview</p>
-                            <p className="truncate max-w-xs">{profile.logoUrl.trim()}</p>
-                          </div>
+                      <div className="flex flex-wrap items-center gap-4 p-3.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700">
+                        <div className="w-16 h-16 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                          {profile.logoUrl.trim() ? (
+                            <img
+                              src={profile.logoUrl.trim()}
+                              alt="Business Logo Preview"
+                              className="w-full h-full object-contain p-1"
+                            />
+                          ) : (
+                            <ImageIcon className="w-6 h-6 text-gray-400 dark:text-slate-500" />
+                          )}
                         </div>
-                      )}
+
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold cursor-pointer transition-colors">
+                            {uploadingLogo ? (
+                              <>
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                                <span>Uploading Logo...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload className="w-4 h-4" />
+                                <span>{profile.logoUrl ? 'Replace Logo' : 'Upload Logo'}</span>
+                              </>
+                            )}
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                              disabled={uploadingLogo}
+                              onChange={(e) => handleImageFileChange(e, 'logo')}
+                              className="hidden"
+                            />
+                          </label>
+
+                          {profile.logoUrl.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => handleClearImage('logo')}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
-                        Header Cover Image URL
+                    {/* Header Cover Image Upload */}
+                    <div className="space-y-2">
+                      <label className="block text-xs font-medium text-gray-600 dark:text-slate-400">
+                        Header Cover Image
                       </label>
-                      <div className="relative">
-                        <input
-                          type="url"
-                          value={profile.headerImageUrl}
-                          onChange={(e) => setProfile({ ...profile, headerImageUrl: e.target.value })}
-                          className="w-full p-3 pl-10 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
-                          placeholder="https://example.com/banner.jpg"
-                        />
-                        <Image className="w-4 h-4 text-gray-400 dark:text-slate-500 absolute left-3 top-3.5" />
-                      </div>
+                      <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                        Upload a wide banner for your public booking page (PNG, JPG, or WebP • max 2
+                        MB). Saved to <code className="font-mono">header_image_url</code>.
+                      </p>
 
-                      {profile.headerImageUrl.trim() && (
-                        <div className="mt-3 rounded-lg overflow-hidden border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900">
-                          <img
-                            src={profile.headerImageUrl.trim()}
-                            alt="Header Cover Preview"
-                            className="w-full h-36 object-cover"
-                            onError={(e) => {
-                              (e.currentTarget as HTMLImageElement).style.display = 'none';
-                            }}
-                          />
+                      <div className="space-y-3 p-3.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700">
+                        <div className="w-full h-36 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 overflow-hidden flex items-center justify-center">
+                          {profile.headerImageUrl.trim() ? (
+                            <img
+                              src={profile.headerImageUrl.trim()}
+                              alt="Header Cover Preview"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex items-center gap-2 text-xs text-gray-400 dark:text-slate-500">
+                              <ImageIcon className="w-5 h-5" />
+                              <span>No header cover image uploaded yet</span>
+                            </div>
+                          )}
                         </div>
-                      )}
+
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold cursor-pointer transition-colors">
+                            {uploadingHeader ? (
+                              <>
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                                <span>Uploading Banner...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload className="w-4 h-4" />
+                                <span>
+                                  {profile.headerImageUrl
+                                    ? 'Replace Header Image'
+                                    : 'Upload Header Image'}
+                                </span>
+                              </>
+                            )}
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              disabled={uploadingHeader}
+                              onChange={(e) => handleImageFileChange(e, 'header')}
+                              className="hidden"
+                            />
+                          </label>
+
+                          {profile.headerImageUrl.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => handleClearImage('header')}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/60 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
 
                     <div>
@@ -1144,7 +1347,7 @@ export const ProfilePage: React.FC = () => {
 
                 <button
                   type="submit"
-                  disabled={savingProfile}
+                  disabled={savingProfile || uploadingLogo || uploadingHeader}
                   className="w-full sm:w-auto px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-lg transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
@@ -1161,7 +1364,9 @@ export const ProfilePage: React.FC = () => {
               >
                 <div className="flex items-center gap-2 pb-3 border-b border-gray-100 dark:border-slate-700">
                   <KeyRound className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                  <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">Security & Password</h2>
+                  <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
+                    Security &amp; Password
+                  </h2>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1189,7 +1394,9 @@ export const ProfilePage: React.FC = () => {
                       required
                       minLength={6}
                       value={passwords.confirmPassword}
-                      onChange={(e) => setPasswords({ ...passwords, confirmPassword: e.target.value })}
+                      onChange={(e) =>
+                        setPasswords({ ...passwords, confirmPassword: e.target.value })
+                      }
                       className="w-full p-3 border border-gray-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-purple-500 bg-white dark:bg-slate-900 text-gray-800 dark:text-slate-100 font-medium placeholder-slate-400"
                       placeholder="••••••••"
                     />
