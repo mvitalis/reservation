@@ -73,7 +73,7 @@ export default async function handler(req, res) {
     const finalRedirectTo = resolveFinalRedirect(req, redirectTo);
     const tier = String(userMetadata?.package_tier || 'starter').toLowerCase();
     const isPaidTrialTier = tier === 'pro' || tier === 'business';
-    const trialDays = isPaidTrialTier ? 30 : 0;
+    const trialDays = isPaidTrialTier ? 90 : 0;
     const trialEndsAt = isPaidTrialTier
       ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000).toISOString()
       : null;
@@ -107,7 +107,7 @@ export default async function handler(req, res) {
 
     const trialNoticeHtml = isPaidTrialTier
       ? `<p style="color: #581c87; background-color: #faf5ff; padding: 10px 14px; border-radius: 6px; border: 1px solid #e9d5ff; font-size: 13px;">
-           Your <strong>${tier.toUpperCase()}</strong> plan includes a <strong>30-day free trial</strong>. Once you subscribe, billing is for <strong>1 year (365 days)</strong>.
+           Your <strong>${tier.toUpperCase()}</strong> plan includes a <strong>90-day free trial</strong>. Once you subscribe, billing is for <strong>1 year (365 days)</strong>.
          </p>`
       : '';
 

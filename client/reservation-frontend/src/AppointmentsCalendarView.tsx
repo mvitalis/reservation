@@ -109,19 +109,37 @@ export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> =
     <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-200 dark:border-slate-800 p-6 space-y-6 transition-colors">
       {/* Encabezado del calendario */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-gray-200 dark:border-slate-800 pb-4">
-        <div className="flex items-center gap-2.5">
-          <CalendarIcon className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-          <div>
-            <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100">
-              Appointments Calendar
-            </h3>
-            <p className="text-xs text-gray-500 dark:text-slate-400">
-              Click any date to inspect scheduled appointments for that day
-            </p>
+        <div className="space-y-2">
+          <div className="flex items-center gap-2.5">
+            <CalendarIcon className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+            <div>
+              <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100">
+                Appointments Calendar
+              </h3>
+              <p className="text-xs text-gray-500 dark:text-slate-400">
+                Click any date to inspect scheduled appointments for that day
+              </p>
+            </div>
+          </div>
+
+          {/* Leyenda de estados */}
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+            <span className={`px-2 py-0.5 rounded border ${getStatusStyle('confirmed')}`}>
+              Confirmed
+            </span>
+            <span className={`px-2 py-0.5 rounded border ${getStatusStyle('completed')}`}>
+              Completed
+            </span>
+            <span className={`px-2 py-0.5 rounded border ${getStatusStyle('cancelled')}`}>
+              Cancelled
+            </span>
+            <span className={`px-2 py-0.5 rounded border ${getStatusStyle('no-show')}`}>
+              No-Show
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 self-start sm:self-center">
           <button
             type="button"
             onClick={() => {
@@ -209,7 +227,9 @@ export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> =
                     {dayBookings.slice(0, 2).map((b) => (
                       <div
                         key={b.id}
-                        className="text-[10px] truncate px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300"
+                        className={`text-[10px] font-medium truncate px-1.5 py-0.5 rounded border ${getStatusStyle(
+                          b.status
+                        )}`}
                       >
                         {new Date(b.booking_start).toLocaleTimeString([], {
                           hour: '2-digit',

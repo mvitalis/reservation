@@ -88,7 +88,7 @@ async function handleSignupVerification(req, body) {
   const finalRedirectTo = resolveFinalRedirect(req, redirectTo);
   const tier = String(userMetadata?.package_tier || 'starter').toLowerCase();
   const isPaidTrialTier = tier === 'pro' || tier === 'business';
-  const trialDays = isPaidTrialTier ? 30 : 0;
+  const trialDays = isPaidTrialTier ? 90 : 0;
   const trialEndsAt = isPaidTrialTier
     ? new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000).toISOString()
     : null;
@@ -121,7 +121,7 @@ async function handleSignupVerification(req, body) {
 
   const trialNoticeHtml = isPaidTrialTier
     ? `<p style="color: #581c87; background-color: #faf5ff; padding: 10px 14px; border-radius: 6px; border: 1px solid #e9d5ff; font-size: 13px;">
-         Your <strong>${escapeHtml(tier.toUpperCase())}</strong> plan includes a <strong>30-day free trial</strong>. Once you subscribe, billing is for <strong>1 year (365 days)</strong>.
+         Your <strong>${escapeHtml(tier.toUpperCase())}</strong> plan includes a <strong>90-day free trial</strong>. Once you subscribe, billing is for <strong>1 year (365 days)</strong>.
        </p>`
     : '';
 
@@ -159,7 +159,7 @@ async function handleDirectVerificationLink(body) {
 
   const transporter = getTransporter();
   await transporter.sendMail({
-    from: `"Appoinment Manager Pro" <${process.env.GMAIL_USER}>`,
+    from: `"Appointment Manager Pro" <${process.env.GMAIL_USER}>`,
     to: String(targetEmail).trim(),
     subject: 'Verify your account',
     html: `
@@ -200,7 +200,7 @@ async function handleSubscriptionReceipt(body) {
     : '1 year from today';
 
   await transporter.sendMail({
-    from: `"Appoinment Manager Pro" <${process.env.GMAIL_USER}>`,
+    from: `"Appointment Manager Pro" <${process.env.GMAIL_USER}>`,
     to: String(toEmail).trim(),
     subject: `Subscription Confirmed: ${planName} (1 Year)`,
     html: `

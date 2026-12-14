@@ -171,7 +171,7 @@ export const PublicBookingView: React.FC<PublicBookingViewProps> = ({
       } else {
         const errorMsg = data.errors
           ? data.errors.map((e: any) => `${e.path}: ${e.msg}`).join(', ')
-          : data.error || 'Appoinment failed.';
+          : data.error || 'Appointment failed.';
         setMessage({ type: 'error', text: errorMsg });
       }
     } catch (err) {

@@ -121,7 +121,7 @@ export default async function netlifyCheckSubscriptionsHandler(req) {
         });
 
         await transporter.sendMail({
-          from: `"Appoinment Manager Pro" <${process.env.GMAIL_USER}>`,
+          from: `"Appointment Manager Pro" <${process.env.GMAIL_USER}>`,
           to: recipientEmail,
           subject: `Your ${tierUpper} plan expires in 7 days`,
           html: `

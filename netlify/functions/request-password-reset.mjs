@@ -87,7 +87,7 @@ export default async function netlifyRequestPasswordResetHandler(req) {
       });
 
       await transporter.sendMail({
-        from: `"Appoinment Manager Pro" <${process.env.GMAIL_USER}>`,
+        from: `"Appointment Manager Pro" <${process.env.GMAIL_USER}>`,
         to: cleanEmail,
         subject: 'Reset your password',
         html: `

@@ -268,11 +268,17 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
       <nav className="w-full bg-purple-900 text-white p-3 shadow-sm relative z-50">
         <div className="max-w-7xl mx-auto flex justify-between items-center gap-3 text-sm">
           <span className="font-bold tracking-wide whitespace-nowrap shrink-0">
-            Appoinment Manager Pro
+            Appointment Manager Pro
           </span>
 
           {/* Desktop Links (se muestran desde lg; antes de lg se usa el menú hamburguesa) */}
           <div className="hidden lg:flex items-center gap-2 shrink-0">
+            <Link
+              to="/admin/support"
+              className="px-3 py-1 rounded transition-colors hover:bg-purple-800 whitespace-nowrap"
+            >
+              Support
+            </Link>
             <Link
               to="/admin/demo-booking"
               className="px-3 py-1 rounded transition-colors hover:bg-purple-800 whitespace-nowrap"
@@ -291,12 +297,7 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
             >
               Analytics
             </Link>
-            <Link
-              to="/admin/support"
-              className="px-3 py-1 rounded transition-colors hover:bg-purple-800 whitespace-nowrap"
-            >
-              Support
-            </Link>
+            
             <Link
               to="/admin/profile"
               className="px-3 py-1 rounded transition-colors hover:bg-purple-800 whitespace-nowrap"
@@ -339,6 +340,14 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
         {/* Dropdown Menu Links */}
         {mobileMenuOpen && (
           <div className="lg:hidden mt-3 pt-3 border-t border-purple-800 flex flex-col space-y-2">
+
+            <Link
+              to="/admin/support"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-3 py-2 rounded hover:bg-purple-800 transition-colors"
+            >
+              Support
+            </Link>
             <Link
               to="/admin/demo-booking"
               onClick={() => setMobileMenuOpen(false)}
@@ -360,6 +369,7 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
             >
               Analytics
             </Link>
+            
             <Link
               to="/admin/profile"
               onClick={() => setMobileMenuOpen(false)}
@@ -367,13 +377,7 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
             >
               Profile
             </Link>
-            <Link
-              to="/admin/support"
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 rounded hover:bg-purple-800 transition-colors"
-            >
-              Support
-            </Link>
+            
             <button
               type="button"
               onClick={handleLogout}

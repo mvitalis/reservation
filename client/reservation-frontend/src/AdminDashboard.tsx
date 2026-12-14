@@ -341,9 +341,9 @@ export const AdminDashboard: React.FC = () => {
                 <p className="text-xs opacity-90">
                   {daysRemaining > 0
                     ? isTrialing
-                      ? `Te quedan ${daysRemaining} día(s) de prueba gratis de 3 meses (vence el ${new Date(subscriptionExpiresAt!).toLocaleDateString()}). Si no pagas al vencer, pasarás al plan Starter.`
-                      : `Tu suscripción anual vence en ${daysRemaining} día(s) (${new Date(subscriptionExpiresAt!).toLocaleDateString()}).`
-                    : 'Tu período ha expirado.'}
+                      ? `You have ${daysRemaining} day(s) left in your 3-month free trial (expires on ${new Date(subscriptionExpiresAt!).toLocaleDateString()}). If you don't pay upon expiration, you'll be downgraded to the Starter plan.`
+                      : `Your annual subscription expires in ${daysRemaining} day(s) (${new Date(subscriptionExpiresAt!).toLocaleDateString()}).`
+                    : 'Your period has expired.'}
                 </p>
               </div>
             </div>
@@ -351,7 +351,7 @@ export const AdminDashboard: React.FC = () => {
               onClick={() => navigate('/admin/profile')}
               className="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white text-xs font-semibold rounded-lg transition-colors shadow-sm shrink-0 cursor-pointer"
             >
-              {isTrialing ? 'Activar Plan Anual' : 'Renovar / Gestionar Plan'}
+              {isTrialing ? 'Activate Annual Plan' : 'Renew / Manage Plan'}
             </button>
           </div>
         )}

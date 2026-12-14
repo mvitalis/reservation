@@ -11,8 +11,29 @@
 
 [[redirects]]
   from = "/api/auth/request-password-reset"
-  to = "/.netlify/functions/auth-reset-password"
+  to = "/.netlify/functions/request-password-reset"
   status = 200
+
+[[redirects]]
+  from = "/api/admin/bookings"
+  to = "/.netlify/functions/bookings2"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/bookings/[id]"
+  to = "/.netlify/functions/admin-bookings"
+  status = 200  
+
+[[redirects]]
+  from = "/api/admin/services"
+  to = "/.netlify/functions/services2"
+  status = 200
+
+[[redirects]]
+  from = "/api/admin/services/[id]"
+  to = "/.netlify/functions/admin-services"
+  status = 200
+
 
 [[redirects]]
   from = "/api/*"

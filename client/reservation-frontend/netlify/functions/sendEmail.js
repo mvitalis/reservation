@@ -195,7 +195,7 @@ export default async function handler(req, context) {
       : '';
 
     const mailOptions = {
-      from: `"${businessName || 'Appoinment'}" <${process.env.GMAIL_USER}>`,
+      from: `"${businessName || 'Appointment'}" <${process.env.GMAIL_USER}>`,
       to: clientEmail,
       subject: `Booking Confirmed: ${serviceName}`,
       html: `
