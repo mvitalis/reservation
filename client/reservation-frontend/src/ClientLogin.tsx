@@ -93,6 +93,25 @@ export const ClientLogin: React.FC = () => {
   }, [searchParams, setSearchParams]);
 
   useEffect(() => {
+    const modeParam = searchParams.get('mode');
+    const emailParam = searchParams.get('email');
+    const planParam = searchParams.get('plan');
+
+    if (modeParam === 'signup' || modeParam === 'register' || emailParam || planParam) {
+      setIsSignUp(true);
+      setShowForgotPassword(false);
+    }
+
+    if (emailParam) {
+      setEmail(emailParam.trim());
+    }
+
+    if (planParam && Object.prototype.hasOwnProperty.call(PLANS, planParam)) {
+      setSelectedPackage(planParam as PackageTier);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     let isMounted = true;
 
     const redirectAuthenticatedUser = async (userId: string) => {
