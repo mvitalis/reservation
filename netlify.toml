@@ -1,5 +1,5 @@
 [build]
-  command = "npm --prefix client/reservation-frontend run build"
+  command = "npm --prefix client/reservation-frontend ci --include=dev && npm --prefix client/reservation-frontend run build"
   publish = "client/reservation-frontend/dist"
 
 [functions]
@@ -22,7 +22,7 @@
 [[redirects]]
   from = "/api/admin/bookings/[id]"
   to = "/.netlify/functions/admin-bookings"
-  status = 200  
+  status = 200
 
 [[redirects]]
   from = "/api/admin/services"
@@ -33,7 +33,6 @@
   from = "/api/admin/services/[id]"
   to = "/.netlify/functions/admin-services"
   status = 200
-
 
 [[redirects]]
   from = "/api/*"
