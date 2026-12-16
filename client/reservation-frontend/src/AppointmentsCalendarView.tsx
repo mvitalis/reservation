@@ -27,11 +27,32 @@ interface AppointmentsCalendarViewProps {
   onStatusChange: (bookingId: string, newStatus: string) => void;
 }
 
+const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const STATUS_LABELS_EN: Record<CalendarBookingItem['status'], string> = {
+  confirmed: 'Confirmed',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+  'no-show': 'No-Show',
+};
+
 function toDateKey(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+function formatDateKeyEn(dateKey: string): string {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  if (!year || !month || !day) return dateKey;
+  const dateObj = new Date(year, month - 1, day);
+  return dateObj.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> = ({
@@ -45,7 +66,7 @@ export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> =
   });
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
 
-  // Agrupar citas por fecha YYYY-MM-DD en hora local
+  // Group appointments by local YYYY-MM-DD date
   const bookingsByDay = useMemo(() => {
     const map: Record<string, CalendarBookingItem[]> = {};
     for (const booking of bookings) {
@@ -63,12 +84,12 @@ export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> =
     return map;
   }, [bookings]);
 
-  // Celdas del mes (incluye días de relleno del inicio de semana)
+  // Month grid cells (including leading empty days before start of month)
   const calendarDays = useMemo(() => {
     const year = currentMonth.getFullYear();
     const month = currentMonth.getMonth();
     const firstDayOfMonth = new Date(year, month, 1);
-    const startWeekday = firstDayOfMonth.getDay(); // 0 = Domingo
+    const startWeekday = firstDayOfMonth.getDay(); // 0 = Sunday
     const daysInMonth = new Date(year, month + 1, 0).getDate();
 
     const cells: Array<{ date: Date | null; key: string | null }> = [];
@@ -105,9 +126,14 @@ export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> =
     }
   };
 
+  const monthTitleEn = currentMonth.toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-gray-200 dark:border-slate-800 p-6 space-y-6 transition-colors">
-      {/* Encabezado del calendario */}
+      {/* Calendar Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-gray-200 dark:border-slate-800 pb-4">
         <div className="space-y-2">
           <div className="flex items-center gap-2.5">
@@ -122,7 +148,7 @@ export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> =
             </div>
           </div>
 
-          {/* Leyenda de estados */}
+          {/* Status Legend */}
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
             <span className={`px-2 py-0.5 rounded border ${getStatusStyle('confirmed')}`}>
               Confirmed
@@ -159,8 +185,8 @@ export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> =
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="min-w-[140px] text-center text-sm font-bold text-gray-900 dark:text-slate-100">
-            {currentMonth.toLocaleDateString([], { month: 'long', year: 'numeric' })}
+          <span className="min-w-[150px] text-center text-sm font-bold text-gray-900 dark:text-slate-100">
+            {monthTitleEn}
           </span>
           <button
             type="button"
@@ -173,11 +199,11 @@ export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> =
         </div>
       </div>
 
-      {/* Cuadrícula mensual + detalle del día seleccionado */}
+      {/* Monthly Grid + Selected Day Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
           <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase mb-2">
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+            {WEEKDAYS_EN.map((d) => (
               <div key={d} className="py-1">
                 {d}
               </div>
@@ -231,7 +257,7 @@ export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> =
                           b.status
                         )}`}
                       >
-                        {new Date(b.booking_start).toLocaleTimeString([], {
+                        {new Date(b.booking_start).toLocaleTimeString('en-US', {
                           hour: '2-digit',
                           minute: '2-digit',
                         })}{' '}
@@ -245,10 +271,10 @@ export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> =
           </div>
         </div>
 
-        {/* Panel lateral con las citas del día seleccionado */}
+        {/* Side Panel for Selected Date */}
         <div className="bg-gray-50 dark:bg-slate-950/60 rounded-xl border border-gray-200 dark:border-slate-800 p-4 space-y-3">
           <h4 className="text-sm font-bold text-gray-900 dark:text-slate-100">
-            Appointments on {selectedDateKey}
+            Appointments on {formatDateKeyEn(selectedDateKey)}
           </h4>
 
           {selectedDayBookings.length === 0 ? (
@@ -257,53 +283,61 @@ export const AppointmentsCalendarView: React.FC<AppointmentsCalendarViewProps> =
             </p>
           ) : (
             <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
-              {selectedDayBookings.map((b) => (
-                <div
-                  key={b.id}
-                  className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-gray-200 dark:border-slate-800 space-y-2 shadow-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 dark:text-purple-300">
-                      <Clock className="w-3.5 h-3.5" />
-                      {new Date(b.booking_start).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 text-[10px] font-bold rounded-full border uppercase ${getStatusStyle(
-                        b.status
-                      )}`}
-                    >
-                      {b.status || 'confirmed'}
-                    </span>
-                  </div>
-
-                  <div>
-                    <div className="text-sm font-bold text-gray-900 dark:text-slate-100">
-                      {b.customer_name}
+              {selectedDayBookings.map((b) => {
+                const statusKey = (b.status || 'confirmed') as CalendarBookingItem['status'];
+                return (
+                  <div
+                    key={b.id}
+                    className="bg-white dark:bg-slate-900 p-3 rounded-lg border border-gray-200 dark:border-slate-800 space-y-2 shadow-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 dark:text-purple-300">
+                        <Clock className="w-3.5 h-3.5" />
+                        {new Date(b.booking_start).toLocaleTimeString('en-US', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 text-[10px] font-bold rounded-full border uppercase ${getStatusStyle(
+                          statusKey
+                        )}`}
+                      >
+                        {STATUS_LABELS_EN[statusKey] || 'Confirmed'}
+                      </span>
                     </div>
-                    <div className="text-xs text-gray-600 dark:text-slate-400">
-                      {b.services?.name || 'Service'}
-                      {b.locations?.name ? ` • ${b.locations.name}` : ''}
-                      {b.staff?.name ? ` • ${b.staff.name}` : ''}
+
+                    <div>
+                      <div className="text-sm font-bold text-gray-900 dark:text-slate-100">
+                        {b.customer_name}
+                      </div>
+                      <div className="text-xs text-gray-600 dark:text-slate-400">
+                        {b.services?.name || 'Service'}
+                        {b.locations?.name ? ` • ${b.locations.name}` : ''}
+                        {b.staff?.name ? ` • ${b.staff.name}` : ''}
+                      </div>
+                    </div>
+
+                    <div className="pt-1">
+                      <label htmlFor={`calendar-status-${b.id}`} className="sr-only">
+                        Appointment status
+                      </label>
+                      <select
+                        id={`calendar-status-${b.id}`}
+                        name={`calendarStatus-${b.id}`}
+                        value={statusKey}
+                        onChange={(e) => onStatusChange(b.id, e.target.value)}
+                        className="w-full p-1.5 text-xs border border-gray-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-gray-800 dark:text-slate-200 font-medium"
+                      >
+                        <option value="confirmed">Confirmed</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                        <option value="no-show">No-Show</option>
+                      </select>
                     </div>
                   </div>
-
-                  <div className="pt-1">
-                    <select
-                      value={b.status || 'confirmed'}
-                      onChange={(e) => onStatusChange(b.id, e.target.value)}
-                      className="w-full p-1.5 text-xs border border-gray-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800 text-gray-800 dark:text-slate-200 font-medium"
-                    >
-                      <option value="confirmed">Confirmed</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
-                      <option value="no-show">No-Show</option>
-                    </select>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

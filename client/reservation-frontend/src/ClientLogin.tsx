@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarCheck } from 'lucide-react';
+import { ArrowLeft, CalendarCheck, Eye, EyeOff } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { PLANS, type PlanId as PackageTier } from './plans';
 
@@ -33,6 +33,7 @@ export const ClientLogin: React.FC = () => {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [businessName, setBusinessName] = useState('');
 
   // Forgot password state
@@ -262,6 +263,7 @@ export const ClientLogin: React.FC = () => {
         );
         setIsSignUp(false);
         setPassword('');
+        setShowPassword(false);
       } else {
         const { data: authData, error: signInError } = await supabase.auth.signInWithPassword({
           email,
@@ -339,13 +341,13 @@ export const ClientLogin: React.FC = () => {
     <div className="light-theme w-full min-h-screen overflow-x-hidden bg-slate-50 flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 text-slate-900">
       <div className="sm:mx-auto sm:w-full sm:max-w-3xl">
         <div className="flex items-center justify-between mb-6">
-          <Link
-            to="https://appointmentprott.netlify.app/"
+          <a
+            href="https://appointmentprott.netlify.app/"
             className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-purple-700 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Main Site</span>
-          </Link>
+          </a>
 
           <Link to="/" className="inline-flex items-center gap-2.5">
             <span className="w-9 h-9 rounded-lg bg-purple-600 text-white flex items-center justify-center shadow-xs">
@@ -367,6 +369,7 @@ export const ClientLogin: React.FC = () => {
             onClick={() => {
               setIsSignUp(!isSignUp);
               setShowForgotPassword(false);
+              setShowPassword(false);
               setErrorMsg(null);
               setSuccessMsg(null);
             }}
@@ -576,22 +579,37 @@ export const ClientLogin: React.FC = () => {
                   </button>
                 )}
               </div>
-              <input
-                id="password"
-                type="password"
-                required
-                minLength={6}
-                autoComplete={isSignUp ? 'new-password' : 'current-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-slate-300 !bg-white text-slate-900 px-3 py-2 shadow-sm focus:border-purple-500 focus:outline-none focus:ring-purple-500 sm:text-sm"
-                placeholder="••••••••"
-                style={{
-                  WebkitBoxShadow: '0 0 0 30px white inset',
-                  WebkitTextFillColor: '#0f172a',
-                  color: '#0f172a'
-                }}
-              />
+              <div className="relative mt-1">
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="block w-full rounded-md border border-slate-300 !bg-white text-slate-900 pl-3 pr-10 py-2 shadow-sm focus:border-purple-500 focus:outline-none focus:ring-purple-500 sm:text-sm"
+                  placeholder="••••••••"
+                  style={{
+                    WebkitBoxShadow: '0 0 0 30px white inset',
+                    WebkitTextFillColor: '#0f172a',
+                    color: '#0f172a'
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-500 hover:text-purple-600 focus:outline-none cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
               <style>{`
                 #password::placeholder {
                   color: #94a3b8 !important;
