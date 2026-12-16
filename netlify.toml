@@ -1,5 +1,5 @@
 [build]
-  command = "npm --prefix client/reservation-frontend ci --include=dev && npm --prefix client/reservation-frontend run build"
+  command = "npm --prefix client/reservation-frontend install --include=dev && npm --prefix client/reservation-frontend run build"
   publish = "client/reservation-frontend/dist"
 
 [functions]
