@@ -159,7 +159,7 @@ async function handleDirectVerificationLink(body) {
 
   const transporter = getTransporter();
   await transporter.sendMail({
-    from: `"Appointment Manager Pro" <${process.env.GMAIL_USER}>`,
+    from: `"Appointment Pro" <${process.env.GMAIL_USER}>`,
     to: String(targetEmail).trim(),
     subject: 'Verify your account',
     html: `
@@ -200,7 +200,7 @@ async function handleSubscriptionReceipt(body) {
     : '1 year from today';
 
   await transporter.sendMail({
-    from: `"Appointment Manager Pro" <${process.env.GMAIL_USER}>`,
+    from: `"Appointment Pro" <${process.env.GMAIL_USER}>`,
     to: String(toEmail).trim(),
     subject: `Subscription Confirmed: ${planName} (1 Year)`,
     html: `

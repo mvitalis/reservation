@@ -268,7 +268,7 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
       <nav className="w-full bg-purple-900 text-white p-3 shadow-sm relative z-50">
         <div className="max-w-7xl mx-auto flex justify-between items-center gap-3 text-sm">
           <span className="font-bold tracking-wide whitespace-nowrap shrink-0">
-            Appointment Manager Pro
+            Appointment Pro
           </span>
 
           {/* Desktop Links (se muestran desde lg; antes de lg se usa el menú hamburguesa) */}
