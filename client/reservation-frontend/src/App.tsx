@@ -13,6 +13,7 @@ import { supabase } from './supabaseClient';
 import { MasterAdminDashboard } from './MasterAdminDashboard';
 import { AdminGuard } from './AdminGuard';
 import { ThemeToggle } from './ThemeToggle';
+import { useLocation } from 'react-router-dom';
 
 // Verifica que exista una sesión activa antes de renderizar rutas protegidas
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -314,8 +315,12 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
       console.error('Error logging out:', err.message);
     }
   };
+  const location = useLocation();
   const [packageTier, setPackageTier] = useState<string>('starter');
-  const canAccessSupport = packageTier.toLowerCase() !== 'starter';
+  const [planLoaded, setPlanLoaded] = useState<boolean>(false);
+
+  const normalizedTier = packageTier.trim().toLowerCase();
+  const canAccessSupport = planLoaded && normalizedTier !== 'starter';
 
   useEffect(() => {
     let active = true;
@@ -325,39 +330,37 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user || !active) return;
 
-        const { data: biz } = await supabase
+        const { data: biz, error } = await supabase
           .from('businesses')
           .select('package_tier, plan')
           .eq('owner_id', user.id)
           .maybeSingle();
 
+        if (error) {
+          console.error('Error loading business tier for nav:', error.message);
+        }
+
         if (!active) return;
-        const tier =
-          biz?.package_tier ||
-          biz?.plan ||
-          user.user_metadata?.package_tier ||
+
+        const rawTier =
+          biz?.package_tier ??
+          biz?.plan ??
+          user.user_metadata?.package_tier ??
           'starter';
-        setPackageTier(String(tier).toLowerCase());
+
+        setPackageTier(String(rawTier));
       } catch (err) {
         console.error('Error loading user package tier for nav:', err);
+      } finally {
+        if (active) setPlanLoaded(true);
       }
     };
 
     loadPlan();
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        loadPlan();
-      } else if (active) {
-        setPackageTier('starter');
-      }
-    });
-
     return () => {
       active = false;
-      subscription.unsubscribe();
     };
-  }, []);
+  }, [location.pathname]);
   
 
   return (
@@ -370,12 +373,13 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
 
           {/* Desktop Links (se muestran desde lg; antes de lg se usa el menú hamburguesa) */}
           <div className="hidden lg:flex items-center gap-2 shrink-0">
+            {canAccessSupport && (
             <Link
               to="/admin/support"
               className="px-3 py-1 rounded transition-colors hover:bg-purple-800 whitespace-nowrap"
             >
               Support
-            </Link>
+            </Link>)}
             <Link
               to="/admin/demo-booking"
               className="px-3 py-1 rounded transition-colors hover:bg-purple-800 whitespace-nowrap"
@@ -437,14 +441,14 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
         {/* Dropdown Menu Links */}
         {mobileMenuOpen && (
           <div className="lg:hidden mt-3 pt-3 border-t border-purple-800 flex flex-col space-y-2">
-
+            {canAccessSupport && (
             <Link
               to="/admin/support"
               onClick={() => setMobileMenuOpen(false)}
               className="px-3 py-2 rounded hover:bg-purple-800 transition-colors"
             >
               Support
-            </Link>
+            </Link>)}
             <Link
               to="/admin/demo-booking"
               onClick={() => setMobileMenuOpen(false)}
