@@ -247,12 +247,64 @@ function AdminSupportPage() {
     </div>
   );
 }
+function RequirePaidSupport({ children }: { children: React.ReactNode }) {
+  const [checking, setChecking] = useState(true);
+  const [allowed, setAllowed] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+
+    const checkTier = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || !active) return;
+
+        const { data: biz } = await supabase
+          .from('businesses')
+          .select('package_tier, plan')
+          .eq('owner_id', user.id)
+          .maybeSingle();
+
+        const tier = String(
+          biz?.package_tier || biz?.plan || user.user_metadata?.package_tier || 'starter'
+        ).toLowerCase();
+
+        if (active) {
+          setAllowed(tier !== 'starter');
+          setChecking(false);
+        }
+      } catch {
+        if (active) {
+          setAllowed(false);
+          setChecking(false);
+        }
+      }
+    };
+
+    checkTier();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (checking) {
+    return (
+      <div className="w-full p-8 text-center text-sm text-gray-500 dark:text-slate-400">
+        Verifying plan...
+      </div>
+    );
+  }
+
+  if (!allowed) {
+    return <Navigate to="/admin/profile" replace />;
+  }
+
+  return <>{children}</>;
+}
 // Internal admin navigation wrapper with mobile hamburger menu
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-
   const handleLogout = async () => {
     try {
       const { error } = await supabase.auth.signOut();
@@ -262,6 +314,51 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
       console.error('Error logging out:', err.message);
     }
   };
+  const [packageTier, setPackageTier] = useState<string>('starter');
+  const canAccessSupport = packageTier.toLowerCase() !== 'starter';
+
+  useEffect(() => {
+    let active = true;
+
+    const loadPlan = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || !active) return;
+
+        const { data: biz } = await supabase
+          .from('businesses')
+          .select('package_tier, plan')
+          .eq('owner_id', user.id)
+          .maybeSingle();
+
+        if (!active) return;
+        const tier =
+          biz?.package_tier ||
+          biz?.plan ||
+          user.user_metadata?.package_tier ||
+          'starter';
+        setPackageTier(String(tier).toLowerCase());
+      } catch (err) {
+        console.error('Error loading user package tier for nav:', err);
+      }
+    };
+
+    loadPlan();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        loadPlan();
+      } else if (active) {
+        setPackageTier('starter');
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+  
 
   return (
     <div className="w-full min-h-screen overflow-x-hidden bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-200">
@@ -461,14 +558,15 @@ function App() {
             </RequireAuth>
           }
         />
-
         <Route
           path="/admin/support"
           element={
             <RequireAuth>
-              <AdminLayout>
-                <AdminSupportPage />
-              </AdminLayout>
+              <RequirePaidSupport>
+                <AdminLayout>
+                  <AdminSupportPage />
+                </AdminLayout>
+              </RequirePaidSupport>
             </RequireAuth>
           }
         />
