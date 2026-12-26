@@ -15,6 +15,7 @@ import { AdminGuard } from './AdminGuard';
 import { ThemeToggle } from './ThemeToggle';
 import { useLocation } from 'react-router-dom';
 
+
 // Verifica que exista una sesión activa antes de renderizar rutas protegidas
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
@@ -321,6 +322,22 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
 
   const normalizedTier = packageTier.trim().toLowerCase();
   const canAccessSupport = planLoaded && normalizedTier !== 'starter';
+
+  // Dentro de AdminLayout:
+  useEffect(() => {
+    // No tocar el tema mientras el usuario está viendo la vista previa pública
+    if (location.pathname === '/admin/demo-booking') return;
+
+    const savedAdminTheme = localStorage.getItem('admin_theme');
+    const root = document.documentElement;
+
+    if (savedAdminTheme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [location.pathname]);
+
 
   useEffect(() => {
     let active = true;
