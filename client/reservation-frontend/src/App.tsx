@@ -303,6 +303,19 @@ function RequirePaidSupport({ children }: { children: React.ReactNode }) {
 
   return <>{children}</>;
 }
+function applyThemeToRoot(theme: string | null) {
+  const root = document.documentElement;
+  const normalized = (theme || 'light').toLowerCase();
+
+  if (normalized === 'dark') {
+    root.classList.add('dark');
+  } else if (normalized === 'system') {
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    root.classList.toggle('dark', prefersDark);
+  } else {
+    root.classList.remove('dark');
+  }
+}
 // Internal admin navigation wrapper with mobile hamburger menu
 function AdminLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
@@ -323,18 +336,19 @@ function AdminLayout({ children }: { children: React.ReactNode }) {
   const normalizedTier = packageTier.trim().toLowerCase();
   const canAccessSupport = planLoaded && normalizedTier !== 'starter';
 
-  // Dentro de AdminLayout:
   useEffect(() => {
-    // No tocar el tema mientras el usuario está viendo la vista previa pública
+    // No tocar el tema mientras el usuario está en la vista previa pública
     if (location.pathname === '/admin/demo-booking') return;
 
-    const savedAdminTheme = localStorage.getItem('admin_theme');
-    const root = document.documentElement;
+    const savedAdminTheme = localStorage.getItem('admin_theme') || 'light';
+    applyThemeToRoot(savedAdminTheme);
 
-    if (savedAdminTheme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
+    // Si el usuario tiene "system", escuchar cambios en el tema del dispositivo en tiempo real
+    if (savedAdminTheme === 'system') {
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      const handleChange = () => applyThemeToRoot('system');
+      mediaQuery.addEventListener('change', handleChange);
+      return () => mediaQuery.removeEventListener('change', handleChange);
     }
   }, [location.pathname]);
 

@@ -46,7 +46,7 @@ export const AdminDashboard: React.FC = () => {
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [copied, setCopied] = useState<boolean>(false);
-
+  
   const [refreshTrigger, setRefreshTrigger] = useState<number>(0);
 
   const navigate = useNavigate();
@@ -88,13 +88,16 @@ export const AdminDashboard: React.FC = () => {
       if (!isMounted) return;
 
       if (data) {
+        const resolvedTheme = data.admin_theme || 'light';
+        localStorage.setItem('admin_theme', resolvedTheme);
         const root = document.documentElement;
-        if (data.admin_theme === 'dark') {
+        if (resolvedTheme === 'dark') {
           root.classList.add('dark');
-          localStorage.setItem('admin_theme', 'dark');
+        } else if (resolvedTheme === 'system') {
+          const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          root.classList.toggle('dark', prefersDark);
         } else {
           root.classList.remove('dark');
-          localStorage.setItem('admin_theme', 'light');
         }
 
         let currentTier: string = data.package_tier || 'starter';
